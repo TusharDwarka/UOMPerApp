@@ -291,8 +291,13 @@ class _DashboardTabState extends State<DashboardTab> {
                 await sync.syncAll();
                 await timetable.loadSessions();
               },
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+              // Tablet: content capped and centred (no edge-to-edge cards),
+              // and in landscape the cards split into two columns like PC.
+              child: LayoutBuilder(builder: (context, box) {
+                final twoCol = isTablet && box.maxWidth >= 860;
+                final hPad = math.max(20.0, (box.maxWidth - (twoCol ? 1100 : 720)) / 2);
+                return ListView(
+                padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32),
                 children: [
                   // ── Greeting ──
                   Row(
@@ -365,8 +370,9 @@ class _DashboardTabState extends State<DashboardTab> {
                     const SizedBox(height: 12),
                   ],
 
-                  for (final id in _order)
-                    if (_enabled.contains(id)) ...switch (id) {
+                  ..._phoneSections(
+                    twoCol: twoCol,
+                    section: (id) => switch (id) {
                       'next' => [
                           holiday ? _holidayCard(p) : _buildHero(p, timetable, next, now, todayClasses),
                           const SizedBox(height: 14),
@@ -381,6 +387,7 @@ class _DashboardTabState extends State<DashboardTab> {
                       'today' => [..._todaySection(p, timetable, todayClasses, now, nowMin), const SizedBox(height: 14)],
                       _ => const <Widget>[],
                     },
+                  ),
                   const SizedBox(height: 8),
                   Center(
                     child: TextButton.icon(
@@ -390,7 +397,8 @@ class _DashboardTabState extends State<DashboardTab> {
                     ),
                   ),
                 ],
-              ),
+              );
+              }),
             ),
             Align(
               alignment: Alignment.topCenter,
@@ -486,6 +494,24 @@ class _DashboardTabState extends State<DashboardTab> {
   /// Wide-window home: a calm serif greeting, a quick-add box and shortcuts
   /// (after the reference in images/image.png), then the same cards as the
   /// phone arranged in two columns. Respects "Customise home".
+  /// The user's home cards in their chosen order. With [twoCol] (tablet
+  /// landscape) the schedule-ish cards go left and the stats right, same
+  /// split as the PC home.
+  List<Widget> _phoneSections({required bool twoCol, required List<Widget> Function(String id) section}) {
+    const leftIds = {'next', 'cards', 'today', 'deadlines'};
+    final ids = _order.where(_enabled.contains).toList();
+    if (!twoCol || ids.every(leftIds.contains) || !ids.any(leftIds.contains)) return [for (final id in ids) ...section(id)];
+    final left = [for (final id in ids.where(leftIds.contains)) ...section(id)];
+    final right = [for (final id in ids.where((id) => !leftIds.contains(id))) ...section(id)];
+    return [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(flex: 3, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: left)),
+        const SizedBox(width: 24),
+        Expanded(flex: 2, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: right)),
+      ]),
+    ];
+  }
+
   Widget _buildDesktop(
     Palette p, {
     required TimetableProvider timetable,

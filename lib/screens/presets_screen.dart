@@ -40,8 +40,9 @@ Future<TimetablePreset?> pickPreset(BuildContext context) async {
   );
 }
 
-/// Admin only: publish the admin's own timetable as a preset, update or
-/// delete presets. Everyone following a preset gets updates automatically.
+/// Admin and course reps: publish your own timetable as a preset, update or
+/// delete the presets you may edit. Everyone following a preset gets updates
+/// automatically.
 class PresetAdminScreen extends StatelessWidget {
   const PresetAdminScreen({super.key});
 
@@ -88,6 +89,7 @@ class PresetAdminScreen extends StatelessWidget {
     if (!ok || !context.mounted) return;
     await _run(context, 'Updated "${p.name}"', () => PresetService.publish(
           id: p.id,
+          ownerUid: p.ownerUid,
           name: p.name,
           programme: tp.courseName.isEmpty ? p.programme : tp.courseName,
           year: tp.studyYear,
@@ -130,7 +132,8 @@ class PresetAdminScreen extends StatelessWidget {
         builder: (context, snap) {
           if (snap.hasError) return Center(child: Text('Couldn\'t load: ${snap.error}'));
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final presets = snap.data!;
+          // Course reps see only what they published; the admin sees all.
+          final presets = snap.data!.where(PresetService.canEdit).toList();
           if (presets.isEmpty) {
             return const EmptyState(
               icon: Icons.event_note_rounded,

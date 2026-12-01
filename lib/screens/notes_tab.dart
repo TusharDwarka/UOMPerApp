@@ -64,7 +64,8 @@ class NotesScreen extends StatelessWidget {
                   icon: Icons.add_rounded,
                   filled: true,
                   tooltip: 'New note',
-                  onPressed: () => isDesktopPlatform ? _newNoteRequests.value++ : showNoteEditor(context),
+                  // NotesView decides: inline editor when wide, sheet otherwise.
+                  onPressed: () => _newNoteRequests.value++,
                 ),
               ],
             ),
@@ -798,12 +799,16 @@ class _NoteEditorSheetState extends State<NoteEditorSheet> {
     final writing = typing && _contentFocus.hasFocus;
 
     final editor = Container(
-      height: isDesktopPlatform ? double.infinity : (typing ? mq.size.height - mq.padding.top : mq.size.height * 0.88),
-      decoration: BoxDecoration(color: bg, borderRadius: sheetRadius),
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom, top: 10, left: 20, right: 12),
+      height: isDesktopPlatform || widget.embedded
+          ? double.infinity
+          : (typing ? mq.size.height - mq.padding.top : mq.size.height * 0.88),
+      // Embedded (tablet/PC two-pane) it's a card in the page, not a sheet.
+      decoration: BoxDecoration(color: bg, borderRadius: widget.embedded ? BorderRadius.circular(isDesktopPlatform ? 14 : 24) : sheetRadius),
+      // The page's Scaffold already shrinks for the keyboard when embedded.
+      padding: EdgeInsets.only(bottom: widget.embedded ? 0 : mq.viewInsets.bottom, top: 10, left: 20, right: 12),
       child: Column(
         children: [
-          if (!isDesktopPlatform)
+          if (!isDesktopPlatform && !widget.embedded)
             Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.black12, borderRadius: BorderRadius.circular(4))),
           Row(
             children: [

@@ -365,7 +365,11 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: NavigationRail(
                             selectedIndex: _selectedIndex,
                             onDestinationSelected: _onItemTapped,
-                            extended: MediaQuery.of(context).size.width > 1100,
+                            // Compact rail with labels under the icons: an
+                            // extended 256px rail ate a quarter of a tablet.
+                            labelType: NavigationRailLabelType.all,
+                            minWidth: 84,
+                            groupAlignment: -0.6,
                             backgroundColor: p.surface,
                             indicatorColor: p.ink,
                             selectedIconTheme: IconThemeData(color: p.onInk),
@@ -384,6 +388,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                   ),
+                  Container(width: 1, color: p.border),
                   Expanded(child: body),
                 ],
               )

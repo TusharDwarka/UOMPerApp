@@ -377,7 +377,13 @@ class PillSegmented<T> extends StatelessWidget {
     return Container(
       decoration: container,
       padding: const EdgeInsets.all(4),
-      child: Row(children: values.map((v) => Expanded(child: seg(v))).toList()),
+      // Full-width pill normally; content-width when its parent gives no
+      // width limit (e.g. a toolbar Row on a tablet), where Expanded throws.
+      child: LayoutBuilder(
+        builder: (context, box) => box.hasBoundedWidth
+            ? Row(children: values.map((v) => Expanded(child: seg(v))).toList())
+            : Row(mainAxisSize: MainAxisSize.min, children: values.map(seg).toList()),
+      ),
     );
   }
 
@@ -1049,9 +1055,10 @@ class WeekdayPicker extends StatelessWidget {
   }
 }
 
-/// Wide desktop pages: show panes side by side instead of one long phone
-/// scroll. True only on Windows/macOS/Linux with room for two columns.
-bool wideDesktop(BoxConstraints c) => isDesktopPlatform && c.maxWidth >= 900;
+/// Wide pages: show panes side by side instead of one long phone scroll.
+/// True on PC and on tablets (landscape) with room for two columns; phones
+/// in landscape stay on the phone layout.
+bool wideDesktop(BoxConstraints c) => (isDesktopPlatform || isTablet) && c.maxWidth >= 900;
 
 /// Desktop two-pane body: a main pane and a side pane, each scrolling on
 /// its own so every control stays reachable without scrolling the page.

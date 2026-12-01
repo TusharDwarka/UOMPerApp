@@ -160,8 +160,8 @@ void main() {
     }
 
     // Wide windows put both halves of a page on screen at once.
-    Future<FocusProvider> pumpPage(WidgetTester tester, Widget page) async {
-      tester.view.physicalSize = const Size(1180, 820);
+    Future<FocusProvider> pumpPage(WidgetTester tester, Widget page, {Size size = const Size(1180, 820)}) async {
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
       final isar = FakeIsarService();
@@ -220,10 +220,31 @@ void main() {
       focus.dispose();
     }, variant: windows);
 
-    testWidgets('Schedule still opens on the day on Android', (tester) async {
-      final focus = await pumpPage(tester, const ScheduleTab());
+    testWidgets('Schedule still opens on the day on an Android phone', (tester) async {
+      final focus = await pumpPage(tester, const ScheduleTab(), size: const Size(412, 915));
       expect(find.byType(SplitPanes), findsNothing);
       expect(find.byTooltip('Next week'), findsOneWidget); // the phone date strip's arrow
+      await tester.pumpWidget(const SizedBox());
+      focus.dispose();
+    });
+
+    testWidgets('Android tablet in landscape gets the two-pane schedule on the week grid', (tester) async {
+      final focus = await pumpPage(tester, const ScheduleTab()); // 1180x820: tablet-sized
+      expect(find.byType(SplitPanes), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Today'), findsOneWidget); // wide toolbar
+      expect(find.byTooltip('Next week'), findsOneWidget); // toolbar arrow, week view
+      await tester.pumpWidget(const SizedBox());
+      focus.dispose();
+    });
+
+    testWidgets('Android tablet opens new notes inline, as a card without a sheet handle', (tester) async {
+      final focus = await pumpPage(tester, const NotesScreen());
+      await tester.tap(find.byTooltip('New note'));
+      await tester.pump();
+      final editor = tester.widget<NoteEditorSheet>(find.byType(NoteEditorSheet));
+      expect(editor.embedded, isTrue);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('Save'), findsNothing); // saves as you type
       await tester.pumpWidget(const SizedBox());
       focus.dispose();
     });
@@ -245,8 +266,8 @@ void main() {
       focus.dispose();
     }, variant: windows);
 
-    testWidgets('Notes keeps the editor sheet on Android', (tester) async {
-      final focus = await pumpPage(tester, const NotesScreen());
+    testWidgets('Notes keeps the editor sheet on an Android phone', (tester) async {
+      final focus = await pumpPage(tester, const NotesScreen(), size: const Size(412, 915));
       await tester.tap(find.byTooltip('New note'));
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsOneWidget);

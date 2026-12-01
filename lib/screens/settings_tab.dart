@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -435,14 +436,21 @@ class _SettingsTabState extends State<SettingsTab> {
                           child: const Text('Unlink'),
                         ),
                       ),
-                    if (PresetService.isAdmin)
-                      ListTile(
-                        leading: _icon(Icons.admin_panel_settings_rounded, Colors.deepPurple),
-                        title: const Text('Manage ready-made timetables', style: TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: const Text('Admin: publish or update presets'),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PresetAdminScreen())),
-                      ),
+                    // Admin, or a course rep listed in presetEditors (cached check).
+                    FutureBuilder<bool>(
+                      future: PresetService.canPublish(),
+                      builder: (context, snap) => snap.data != true
+                          ? const SizedBox.shrink()
+                          : ListTile(
+                              leading: _icon(Icons.admin_panel_settings_rounded, Colors.deepPurple),
+                              title: const Text('Manage ready-made timetables', style: TextStyle(fontWeight: FontWeight.w600)),
+                              subtitle: Text(PresetService.isAdmin
+                                  ? 'Admin: publish or update presets'
+                                  : "Course rep: publish your course's timetable"),
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PresetAdminScreen())),
+                            ),
+                    ),
                   ]),
                 ),
 
@@ -474,6 +482,17 @@ class _SettingsTabState extends State<SettingsTab> {
                     subtitle: const Text('Your timetable, tasks and notes are private to your account. Only what you post in a group is shared with that group.',
                         style: TextStyle(fontSize: 12)),
                   ),
+                  if (user != null)
+                    ListTile(
+                      leading: _icon(Icons.fingerprint_rounded, Colors.blueGrey),
+                      title: const Text('Your user ID', style: TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: const Text('Send it to the admin to become a course rep', style: TextStyle(fontSize: 12)),
+                      trailing: const Icon(Icons.copy_rounded, size: 18),
+                      onTap: () {
+                        Clipboard.setData(ClipboardData(text: user.uid));
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('User ID copied')));
+                      },
+                    ),
                   ListTile(
                     leading: _icon(Icons.logout_rounded, Colors.red),
                     title: const Text('Sign out', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -506,7 +525,7 @@ class _SettingsTabState extends State<SettingsTab> {
                     ),
                   ]),
             ];
-            const header = ScreenHeader(title: 'Settings', eyebrow: 'UOMPer v3.6', padding: EdgeInsets.fromLTRB(0, 12, 0, 8));
+            const header = ScreenHeader(title: 'Settings', eyebrow: 'UOMPer v3.7', padding: EdgeInsets.fromLTRB(0, 12, 0, 8));
             return LayoutBuilder(builder: (context, c) {
               // PC: two columns of settings instead of one long scroll.
               if (wideDesktop(c)) {

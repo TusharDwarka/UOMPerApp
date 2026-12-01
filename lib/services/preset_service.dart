@@ -8,8 +8,9 @@ import '../utils/ids.dart';
 /// (guests too) can pick one; when the admin updates it, everyone who
 /// picked it gets the change (see TimetableProvider.applyPreset).
 ///
-/// Cloud layout (see `firestore.rules`, write = admin only):
-///   presets/{id}  {name, programme, year, semester, sessions:[…], updatedAt}
+/// Cloud layout (see `firestore.rules`; the admin writes all, course reps
+/// listed in `presetEditors/{uid}` write only their own):
+///   presets/{id}  {ownerUid, name, programme, year, semester, sessions:[…], updatedAt}
 /// Each session carries a stable `key` (the admin's own syncId), so a user's
 /// copy keeps the same identity across updates.
 class TimetablePreset {
@@ -21,9 +22,14 @@ class TimetablePreset {
   final List<Map<String, dynamic>> sessions;
   final DateTime updatedAt;
 
+  /// Who published it. Null on presets made before course reps existed
+  /// (those were the admin's).
+  final String? ownerUid;
+
   const TimetablePreset({
     required this.id,
     required this.name,
+    this.ownerUid,
     this.programme = '',
     this.year = 1,
     this.semester = 1,
@@ -34,6 +40,7 @@ class TimetablePreset {
   factory TimetablePreset.fromMap(String id, Map<String, dynamic> m) => TimetablePreset(
         id: id,
         name: (m['name'] ?? '').toString(),
+        ownerUid: m['ownerUid'] as String?,
         programme: (m['programme'] ?? '').toString(),
         year: (m['year'] as num?)?.toInt() ?? 1,
         semester: (m['semester'] as num?)?.toInt() ?? 1,
@@ -48,6 +55,33 @@ class PresetService {
 
   static bool get isAdmin => FirebaseAuth.instance.currentUser?.uid == adminUid;
 
+  static String? _checkedUid;
+  static Future<bool>? _canPublish;
+
+  /// True for the admin and for course reps: accounts that have a
+  /// `presetEditors/{uid}` doc, which the admin adds in the Firebase console.
+  /// Cached per account; a failed check (offline) is retried next time.
+  static Future<bool> canPublish() {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return Future.value(false);
+    if (uid == adminUid) return Future.value(true);
+    if (_checkedUid != uid || _canPublish == null) {
+      _checkedUid = uid;
+      _canPublish = FirebaseFirestore.instance.collection('presetEditors').doc(uid).get().then((d) => d.exists).catchError((_) {
+        _canPublish = null;
+        return false;
+      });
+    }
+    return _canPublish!;
+  }
+
+  /// Whether the signed-in account may edit [p]: the admin edits all,
+  /// a course rep only their own.
+  static bool canEdit(TimetablePreset p) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    return uid != null && (uid == adminUid || p.ownerUid == uid);
+  }
+
   static CollectionReference<Map<String, dynamic>> get _col => FirebaseFirestore.instance.collection('presets');
 
   static Stream<List<TimetablePreset>> watchAll() => _col.snapshots().map((s) => [
@@ -58,8 +92,11 @@ class PresetService {
       _col.doc(id).snapshots().map((d) => d.data() == null ? null : TimetablePreset.fromMap(d.id, d.data()!));
 
   /// Creates a preset ([id] null) or overwrites one from [sessions].
+  /// [ownerUid] keeps the original publisher when the admin updates a rep's
+  /// preset; a new preset belongs to whoever publishes it.
   static Future<void> publish({
     String? id,
+    String? ownerUid,
     required String name,
     required String programme,
     required int year,
@@ -68,6 +105,7 @@ class PresetService {
   }) {
     final ref = id == null ? _col.doc() : _col.doc(id);
     return ref.set({
+      'ownerUid': ownerUid ?? FirebaseAuth.instance.currentUser?.uid,
       'name': name,
       'programme': programme,
       'year': year,

@@ -235,7 +235,9 @@ void main() {
     });
   }
 
-  for (final size in [const Size(320, 640), const Size(390, 844), const Size(1280, 800)]) {
+  // Phone layout only (tabs, not split panes); the two-pane Grades page on
+  // PC/tablets is covered in desktop_test.dart. 600x960 = small tablet upright.
+  for (final size in [const Size(320, 640), const Size(390, 844), const Size(600, 960)]) {
     for (final dark in [false, true]) {
       testWidgets('Module sheet with assessments renders on ${size.width.toInt()}x${size.height.toInt()} (${dark ? 'dark' : 'light'})',
           (tester) async {
@@ -326,7 +328,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.tap(find.text('Week'));
       await tester.pumpAndSettle();
-      expect(find.text('Databases'), findsOneWidget, reason: 'week grid shows the class');
+      // Tablet landscape also lists it in the side panel, so "at least one".
+      expect(find.text('Databases'), findsWidgets, reason: 'week grid shows the class');
       await tester.tap(find.text('Month'));
       await tester.pumpAndSettle();
       expect(find.byType(TableCalendar<ClassSession>), findsOneWidget);

@@ -29,7 +29,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
   static const double _gutter = 54;
 
   DateTime _selectedDate = dateOnly(DateTime.now());
-  int _view = isDesktopPlatform ? 1 : 0; // 0 day, 1 week grid, 2 month calendar
+  int _view = isDesktopPlatform || isTablet ? 1 : 0; // 0 day, 1 week grid, 2 month calendar
   final _scroll = ScrollController();
   Timer? _minuteTicker;
   bool _didInitialScroll = false;

@@ -88,10 +88,27 @@ service cloud.firestore {
       }
     }
 
-    // ───────────── Ready-made timetables: everyone reads, only the admin writes ─────────────
+    // ───────────── Ready-made timetables: everyone reads; the admin writes all,
+    // course reps (a presetEditors/{uid} doc, added by hand in the console) write their own ─────────────
+    function isPresetAdmin() { return signedIn() && request.auth.uid == 'JEijP9lVNNPAnnVzwRKIO6USl2S2'; }
+    function isPresetEditor() {
+      return signedIn() && exists(/databases/$(database)/documents/presetEditors/$(request.auth.uid));
+    }
     match /presets/{id} {
       allow read: if signedIn();
-      allow write: if signedIn() && request.auth.uid == 'JEijP9lVNNPAnnVzwRKIO6USl2S2';
+      allow create: if isPresetAdmin()
+          || (isPresetEditor() && request.resource.data.ownerUid == request.auth.uid);
+      allow update: if isPresetAdmin()
+          || (isPresetEditor() && resource.data.ownerUid == request.auth.uid
+              && request.resource.data.ownerUid == request.auth.uid);
+      allow delete: if isPresetAdmin()
+          || (isPresetEditor() && resource.data.ownerUid == request.auth.uid);
+    }
+
+    // A rep's app checks its own entry; nobody lists or writes them from the app.
+    match /presetEditors/{uid} {
+      allow get: if isSelf(uid);
+      allow list, write: if false;
     }
 
     // Join codes can be looked up one at a time but never listed.

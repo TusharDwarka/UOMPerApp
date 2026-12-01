@@ -11,6 +11,16 @@ bool get isDesktopPlatform =>
         defaultTargetPlatform == TargetPlatform.macOS ||
         defaultTargetPlatform == TargetPlatform.linux);
 
+/// Android/iOS tablet: shorter screen side of at least 600dp. Unlike
+/// [isDesktopPlatform] this only unlocks wide *layouts* (two panes, week
+/// grid); the touch styling (big targets, bottom sheets) stays.
+bool get isTablet {
+  if (kIsWeb || isDesktopPlatform) return false;
+  final v = WidgetsBinding.instance.platformDispatcher.implicitView;
+  if (v == null) return false;
+  return (v.physicalSize / v.devicePixelRatio).shortestSide >= 600;
+}
+
 /// Editorial serif for desktop headings (Georgia ships with Windows and macOS).
 const desktopSerif = TextStyle(fontFamily: 'Georgia', fontFamilyFallback: ['Cambria', 'Times New Roman', 'serif']);
 
