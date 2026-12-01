@@ -16,6 +16,9 @@ import '../theme/app_theme.dart';
 import '../widgets/end_semester_dialog.dart';
 import '../widgets/ui.dart';
 import 'end_semester_celebration_screen.dart';
+import 'onboarding_screen.dart';
+import 'presets_screen.dart';
+import '../services/preset_service.dart';
 import 'home_screen.dart';
 import 'login_screen.dart';
 
@@ -401,17 +404,45 @@ class _SettingsTabState extends State<SettingsTab> {
                     ),
                     ListTile(
                       leading: _icon(Icons.upload_file_rounded, Colors.teal),
-                      title: const Text('Re-import timetable', style: TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: const Text('Scan a new timetable with AI'),
+                      title: Text(tp.userSessions.isEmpty ? 'Add timetable' : 'Replace timetable',
+                          style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: const Text('Scan, build or pick a ready-made one'),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () async {
-                        final ok = await confirmDestructive(context,
-                            title: 'Change timetable?',
-                            message: 'This restarts setup so you can upload a new timetable. Your current classes will be replaced.',
-                            action: 'Continue');
-                        if (ok && context.mounted) await context.read<TimetableProvider>().resetForNewSetup();
+                        if (tp.userSessions.isNotEmpty) {
+                          final ok = await confirmDestructive(context,
+                              title: 'Replace timetable?',
+                              message: 'Your current classes will be replaced. Tasks, notes and grades stay as they are.',
+                              action: 'Continue');
+                          if (!ok || !context.mounted) return;
+                        }
+                        await OnboardingScreen.addTimetable(context);
                       },
                     ),
+                    if (tp.presetId != null)
+                      ListTile(
+                        leading: _icon(Icons.event_note_rounded, Colors.indigo),
+                        title: Text('Ready-made: ${tp.presetName}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                        subtitle: const Text('Changes to it reach you automatically'),
+                        trailing: TextButton(
+                          onPressed: () async {
+                            final ok = await confirmDestructive(context,
+                                title: 'Stop following it?',
+                                message: "Your classes stay as they are, but future changes to '${tp.presetName}' won't reach you.",
+                                action: 'Unlink');
+                            if (ok) await tp.unlinkPreset();
+                          },
+                          child: const Text('Unlink'),
+                        ),
+                      ),
+                    if (PresetService.isAdmin)
+                      ListTile(
+                        leading: _icon(Icons.admin_panel_settings_rounded, Colors.deepPurple),
+                        title: const Text('Manage ready-made timetables', style: TextStyle(fontWeight: FontWeight.w600)),
+                        subtitle: const Text('Admin: publish or update presets'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PresetAdminScreen())),
+                      ),
                   ]),
                 ),
 
@@ -475,7 +506,7 @@ class _SettingsTabState extends State<SettingsTab> {
                     ),
                   ]),
             ];
-            const header = ScreenHeader(title: 'Settings', eyebrow: 'UOMPerApp 2.0', padding: EdgeInsets.fromLTRB(0, 12, 0, 8));
+            const header = ScreenHeader(title: 'Settings', eyebrow: 'UOMPer v3.6', padding: EdgeInsets.fromLTRB(0, 12, 0, 8));
             return LayoutBuilder(builder: (context, c) {
               // PC: two columns of settings instead of one long scroll.
               if (wideDesktop(c)) {

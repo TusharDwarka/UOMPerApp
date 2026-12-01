@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,7 +12,6 @@ import 'package:uom_per_app/providers/resource_provider.dart';
 import 'package:uom_per_app/providers/theme_provider.dart';
 import 'package:uom_per_app/providers/timetable_provider.dart';
 import 'package:uom_per_app/screens/academic_tab.dart';
-import 'package:uom_per_app/screens/bus_tab.dart';
 import 'package:uom_per_app/screens/dashboard_tab.dart';
 import 'package:uom_per_app/screens/focus_screen.dart';
 import 'package:uom_per_app/screens/grades_screen.dart';
@@ -24,7 +21,6 @@ import 'package:uom_per_app/screens/resources_tab.dart';
 import 'package:uom_per_app/screens/schedule_tab.dart';
 import 'package:uom_per_app/screens/todo_board_tab.dart';
 import 'package:uom_per_app/services/activity_log.dart';
-import 'package:uom_per_app/services/bus_repository.dart';
 import 'package:uom_per_app/services/sync_service.dart';
 import 'package:uom_per_app/theme/app_theme.dart';
 import 'package:uom_per_app/widgets/desktop_shell.dart';
@@ -145,7 +141,6 @@ void main() {
       'Schedule': () => const ScheduleTab(),
       'Hub': () => const AcademicTab(),
       'Board': () => const TodoBoardTab(),
-      'Bus': () => const BusTab(),
       'Files': () => const ResourcesTab(),
       'Notes': () => const NotesScreen(),
       'Focus': () => const FocusScreen(),
@@ -162,13 +157,6 @@ void main() {
           }, variant: windows);
         }
       }
-    }
-
-    for (final size in sizes) {
-      testWidgets('Bus with routes fits ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
-        SharedPreferences.setMockInitialValues({SyncService.busPrefsKey: jsonEncode(BusRepository.presets)});
-        await pumpScreen(tester, const BusTab(), size: size, dark: false);
-      }, variant: windows);
     }
 
     // Wide windows put both halves of a page on screen at once.

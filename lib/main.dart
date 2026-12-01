@@ -112,7 +112,7 @@ class SignedInGate extends StatefulWidget {
   State<SignedInGate> createState() => _SignedInGateState();
 }
 
-class _SignedInGateState extends State<SignedInGate> {
+class _SignedInGateState extends State<SignedInGate> with WidgetsBindingObserver {
   bool _ready = false;
   late final SyncService _sync;
   // Read up front: dispose() must not look up providers (the element is
@@ -125,11 +125,20 @@ class _SignedInGateState extends State<SignedInGate> {
     super.initState();
     _sync = context.read<SyncService>();
     _groups = context.read<GroupService>();
+    WidgetsBinding.instance.addObserver(this);
     _bootstrap();
+  }
+
+  /// Back in the foreground (phone unlocked, PC woke up): catch up on
+  /// anything the live listeners missed. Settings arrive via [_settingsSub].
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _ready) unawaited(_sync.resync());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _settingsSub?.cancel();
     _sync.stopRealtime();
     _groups.stopAnnouncementWatcher();
@@ -163,6 +172,7 @@ class _SignedInGateState extends State<SignedInGate> {
     if (wiped) {
       await timetable.loadSetupState();
       await records.load();
+      timetable.watchPreset(); // stop following the previous account's preset
     }
 
     Future<void> pullSettings() async {
@@ -182,6 +192,7 @@ class _SignedInGateState extends State<SignedInGate> {
       await timetable.loadSessions();
       await notes.loadNotes();
       _sync.startRealtime();
+      timetable.watchPreset();
       groups.ensureProfile();
       groups.startAnnouncementWatcher();
     }

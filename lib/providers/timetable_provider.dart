@@ -12,6 +12,7 @@ import '../services/activity_log.dart';
 import '../services/isar_service.dart';
 import '../services/widget_service.dart';
 import '../services/notification_service.dart';
+import '../services/preset_service.dart';
 import '../services/sync_service.dart';
 import '../utils/time_utils.dart';
 
@@ -48,6 +49,14 @@ class TimetableProvider extends ChangeNotifier {
   int _clearDoneAfterDays = 14; // 0 = never
   DateTime? _lastPurge;
 
+  // Ready-made timetable this account follows (null = none).
+  String? _presetId;
+  String _presetName = '';
+  DateTime? _presetUpdatedAt;
+  StreamSubscription<TimetablePreset?>? _presetSub;
+  String? get presetId => _presetId;
+  String get presetName => _presetName;
+
   String get courseName => _courseName;
   bool get hasCompletedSetup => _hasCompletedSetup;
   bool get isSetupLoaded => _isSetupLoaded;
@@ -60,7 +69,7 @@ class TimetableProvider extends ChangeNotifier {
     // Remote 'settings' changes are applied by SignedInGate (main.dart),
     // which updates this provider and ResourceProvider together.
     _syncSub = _syncService.changes.listen((cols) async {
-      if (cols.any((c) => c != 'bus' && c != 'settings' && c != SyncService.notesCol)) {
+      if (cols.any((c) => c != 'settings' && c != SyncService.notesCol)) {
         await loadSessions();
       }
     });
@@ -69,6 +78,7 @@ class TimetableProvider extends ChangeNotifier {
   @override
   void dispose() {
     _syncSub?.cancel();
+    _presetSub?.cancel();
     super.dispose();
   }
 
@@ -81,6 +91,9 @@ class TimetableProvider extends ChangeNotifier {
     _studyYear = prefs.getInt('study_year') ?? 1;
     _semester = prefs.getInt('semester') ?? 1;
     _clearDoneAfterDays = prefs.getInt('clear_done_days') ?? 14;
+    _presetId = prefs.getString(presetPrefsKeys[0]);
+    _presetName = prefs.getString(presetPrefsKeys[1]) ?? '';
+    _presetUpdatedAt = DateTime.tryParse(prefs.getString(presetPrefsKeys[2]) ?? '');
 
     final semesterStartMs = prefs.getInt('semesterStartMs');
     if (semesterStartMs != null) {
@@ -104,6 +117,9 @@ class TimetableProvider extends ChangeNotifier {
         'studyYear': _studyYear,
         'semester': _semester,
         'clearDoneAfterDays': _clearDoneAfterDays,
+        'presetId': _presetId,
+        'presetName': _presetName,
+        'presetUpdatedAt': _presetUpdatedAt?.toIso8601String(),
       };
 
   /// Applies settings pulled from the cloud. This is what lets a second
@@ -147,6 +163,87 @@ class TimetableProvider extends ChangeNotifier {
       _reminderMinutes = s['reminderMinutes'];
       await prefs.setInt('reminder_minutes', _reminderMinutes);
     }
+    if (s.containsKey('presetId') && s['presetId'] != _presetId) {
+      final id = s['presetId'] as String?;
+      await _savePreset(id, id == null ? '' : (s['presetName'] ?? '').toString(),
+          DateTime.tryParse(s['presetUpdatedAt']?.toString() ?? ''));
+      watchPreset();
+    }
+    notifyListeners();
+  }
+
+  // ───────────── Ready-made (preset) timetables ─────────────
+
+  static const presetPrefsKeys = ['preset_id', 'preset_name', 'preset_updated'];
+
+  Future<void> _savePreset(String? id, String name, DateTime? updated) async {
+    _presetId = id;
+    _presetName = name;
+    _presetUpdatedAt = updated;
+    final prefs = await SharedPreferences.getInstance();
+    if (id == null) {
+      for (final k in presetPrefsKeys) {
+        await prefs.remove(k);
+      }
+    } else {
+      await prefs.setString(presetPrefsKeys[0], id);
+      await prefs.setString(presetPrefsKeys[1], name);
+      if (updated != null) await prefs.setString(presetPrefsKeys[2], updated.toIso8601String());
+    }
+  }
+
+  /// Puts preset [p] on the timetable and follows it. [replaceAll] (first
+  /// pick) replaces every class; an update only swaps the preset's own
+  /// classes, so classes the user added themselves stay.
+  Future<void> applyPreset(TimetablePreset p, {bool replaceAll = false}) async {
+    final isar = await isarService.db;
+    final prefix = PresetService.prefixFor(p.id);
+    final mine = await isar.classSessions.filter().isUserEqualTo(true).findAll();
+    final old = replaceAll ? mine : mine.where((s) => s.syncId?.startsWith(prefix) ?? false).toList();
+    final bySyncId = {for (final s in old) if (s.syncId != null) s.syncId!: s};
+    final fresh = PresetService.materialize(p, bySyncId);
+    for (final s in fresh) {
+      s.startTime = normalizeTime(s.startTime);
+      s.endTime = normalizeTime(s.endTime);
+      final o = bySyncId[s.syncId];
+      if (o != null) s.id = o.id;
+      SyncService.stamp(s);
+    }
+    final freshIds = {for (final s in fresh) s.syncId};
+    final removed = old.where((s) => !freshIds.contains(s.syncId)).toList();
+    await isar.writeTxn(() async {
+      await isar.classSessions.deleteAll(removed.map((s) => s.id).toList());
+      await isar.classSessions.putAll(fresh);
+    });
+    await _syncService.pushDeleteMany(SyncService.sessionsCol, removed.map((s) => s.syncId));
+    await _syncService.pushMany(SyncService.sessionsCol, fresh.map((s) => s.toSyncJson()).toList());
+    final wasFollowing = _presetId;
+    await _savePreset(p.id, p.name, p.updatedAt);
+    _pushSettings();
+    if (wasFollowing != p.id) watchPreset();
+    await loadSessions();
+  }
+
+  /// Listens to the followed preset and applies the admin's changes.
+  /// Safe to call repeatedly (e.g. after sign-in or a settings change).
+  void watchPreset() {
+    _presetSub?.cancel();
+    _presetSub = null;
+    final id = _presetId;
+    if (id == null) return;
+    _presetSub = PresetService.watch(id).listen((p) {
+      if (p == null || _presetId != id) return;
+      final known = _presetUpdatedAt;
+      if (known == null || p.updatedAt.isAfter(known)) applyPreset(p);
+    }, onError: (e) => debugPrint('Preset watch error: $e'));
+  }
+
+  /// Stops following the preset. The classes stay as they are.
+  Future<void> unlinkPreset() async {
+    _presetSub?.cancel();
+    _presetSub = null;
+    await _savePreset(null, '', null);
+    _pushSettings();
     notifyListeners();
   }
 
@@ -265,6 +362,10 @@ class TimetableProvider extends ChangeNotifier {
     _semesterStart = DateTime.now();
     _semesterEnd = null;
 
+    _presetSub?.cancel();
+    _presetSub = null;
+    await _savePreset(null, '', null);
+
     final isar = await isarService.db;
     final removed = await isar.classSessions.where().findAll();
     await isar.writeTxn(() async {
@@ -276,6 +377,9 @@ class TimetableProvider extends ChangeNotifier {
       'hasCompletedSetup': false,
       'semesterStartMs': _semesterStart.millisecondsSinceEpoch,
       'semesterEndMs': null,
+      'presetId': null,
+      'presetName': '',
+      'presetUpdatedAt': null,
     });
     await loadSessions();
   }
@@ -507,7 +611,12 @@ class TimetableProvider extends ChangeNotifier {
     }
   }
 
-  bool isModuleEnded(String subject) => _endedModules.containsKey(subject.trim().toLowerCase());
+  /// Ended this semester. An end from an earlier semester doesn't count, so
+  /// a new timetable reusing the name isn't hidden (same rule as [_endedBy]).
+  bool isModuleEnded(String subject) {
+    final end = _endedModules[subject.trim().toLowerCase()];
+    return end != null && !end.isBefore(dateOnly(_semesterStart));
+  }
 
   /// True once [s]'s module has ended (it's gone from that day on). Only an
   /// end inside the current semester counts, so a module ended last semester
@@ -674,12 +783,17 @@ class TimetableProvider extends ChangeNotifier {
     return list;
   }
 
-  // Unique subjects from tasks and classes for autocomplete
+  /// Modules still running: what every module picker offers. Ended ones
+  /// stay reachable via [endedSubjects] / typing, but don't clutter lists.
+  List<String> get activeSubjects => scheduleSubjects.where((m) => !isModuleEnded(m)).toList();
+  List<String> get endedSubjects => scheduleSubjects.where(isModuleEnded).toList();
+
+  // Unique subjects from tasks and classes for autocomplete (ended modules left out)
   List<String> get savedSubjects {
     final subjects = {
       ..._tasks.map((t) => t.subject),
       ..._userSessions.map((s) => s.subject),
-    }.where((s) => s.isNotEmpty && s != 'General').toList();
+    }.where((s) => s.isNotEmpty && s != 'General' && !isModuleEnded(s)).toList();
     subjects.sort();
     return subjects;
   }

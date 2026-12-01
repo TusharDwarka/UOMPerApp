@@ -326,7 +326,7 @@ class _PrintCenterScreenState extends State<PrintCenterScreen> {
   // ───────────── Planner options ─────────────
 
   List<Widget> _plannerOptions(Palette p, TimetableProvider tp) {
-    final modules = {...tp.userSessions.map((s) => s.subject)}.toList()..sort();
+    final modules = tp.activeSubjects;
     return [
       PillSegmented<int>(
         values: const [3, 0, 1, 2],

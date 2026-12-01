@@ -32,7 +32,6 @@ import 'package:uom_per_app/screens/home_screen.dart';
 import 'package:uom_per_app/screens/schedule_tab.dart';
 import 'package:uom_per_app/screens/todo_board_tab.dart';
 import 'package:uom_per_app/services/activity_log.dart';
-import 'package:uom_per_app/services/bus_repository.dart';
 import 'package:uom_per_app/services/sync_service.dart';
 import 'package:uom_per_app/theme/app_theme.dart';
 import 'package:uom_per_app/widgets/desktop_shell.dart';
@@ -191,7 +190,6 @@ void main() {
     if (only != null && !only.split(',').contains(shot.key)) continue;
     testWidgets(shot.key, (tester) async {
       SharedPreferences.setMockInitialValues({
-        'bus_locations_json': jsonEncode(BusRepository.presets),
         ActivityLog.prefsKey: _activity(),
       });
       await ActivityLog.instance.load();

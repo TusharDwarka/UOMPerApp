@@ -14,12 +14,10 @@ import '../providers/focus_provider.dart';
 import '../providers/record_provider.dart';
 import '../providers/resource_provider.dart';
 import '../providers/timetable_provider.dart';
-import '../services/bus_repository.dart';
 import '../services/notification_service.dart';
 import '../services/sync_service.dart';
 import '../services/widget_service.dart';
 import '../theme/app_theme.dart';
-import '../utils/bus_utils.dart';
 import '../utils/meeting_links.dart';
 import '../utils/time_utils.dart';
 import '../widgets/activity_card.dart';
@@ -30,6 +28,7 @@ import '../widgets/ui.dart';
 import '../widgets/weekly_chart.dart';
 import 'academic_tab.dart' show taskColor;
 import 'end_semester_celebration_screen.dart';
+import 'onboarding_screen.dart';
 import 'notes_tab.dart' show showNoteEditor;
 import 'home_screen.dart';
 
@@ -45,12 +44,11 @@ class _DashboardTabState extends State<DashboardTab> {
   late final ConfettiController _confettiController = ConfettiController(duration: const Duration(seconds: 3));
   bool _isNoClassToday = false;
   Timer? _ticker;
-  ({String route, String departure, int minutes, String? bus})? _nextBus;
 
   // Home sections the user can show/hide and reorder.
   static const _sectionLabels = {
     'next': 'Next class',
-    'cards': 'Next deadline & bus',
+    'cards': 'Next deadline',
     'focus': 'Weekly focus',
     'activity': 'Activity',
     'deadlines': 'Upcoming deadlines',
@@ -200,13 +198,11 @@ class _DashboardTabState extends State<DashboardTab> {
   void initState() {
     super.initState();
     _checkNoClassStatus();
-    _refreshBus();
     _loadSections();
     // Countdowns ("starts in 5 min") used to freeze until something else
     // triggered a rebuild.
     _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!mounted) return;
-      _refreshBus();
       setState(() {});
     });
   }
@@ -221,31 +217,6 @@ class _DashboardTabState extends State<DashboardTab> {
   Future<void> _checkNoClassStatus() async {
     final status = await NotificationService().isNoClassToday();
     if (mounted) setState(() => _isNoClassToday = status);
-  }
-
-  Future<void> _refreshBus() async {
-    final routes = await BusRepository.load();
-    if (routes.isEmpty) {
-      if (mounted) setState(() => _nextBus = null);
-      return;
-    }
-    final idx = (await BusRepository.selectedIndex()).clamp(0, routes.length - 1);
-    final r = routes[idx];
-    final now = DateTime.now();
-    final nowMin = now.hour * 60 + now.minute;
-    final trips = sortTrips((r['schedules']?[busDayKeys[busDayIndexFor(now)]] as List?) ?? const []);
-    final i = nextTripIndex(trips, nowMin);
-    if (!mounted) return;
-    setState(() {
-      _nextBus = i == -1
-          ? null
-          : (
-              route: (r['bus_route'] ?? '').toString(),
-              departure: trips[i]['departure'].toString(),
-              minutes: (parseMinutes(trips[i]['departure']) ?? nowMin) - nowMin,
-              bus: (trips[i]['bus_name'] as String?)
-            );
-    });
   }
 
   String get _firstName {
@@ -319,7 +290,6 @@ class _DashboardTabState extends State<DashboardTab> {
               onRefresh: () async {
                 await sync.syncAll();
                 await timetable.loadSessions();
-                await _refreshBus();
               },
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
@@ -372,6 +342,17 @@ class _DashboardTabState extends State<DashboardTab> {
                     ),
                     const SizedBox(height: 12),
                   ],
+                  if (!holiday && timetable.userSessions.isEmpty) ...[
+                    _banner(
+                      p,
+                      icon: Icons.add_chart_rounded,
+                      color: p.accent,
+                      title: 'Add your timetable',
+                      subtitle: 'Scan it, build it, or pick a ready-made one.',
+                      onTap: () => OnboardingScreen.addTimetable(context),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (resources.unsortedCount > 0) ...[
                     _banner(
                       p,
@@ -391,16 +372,7 @@ class _DashboardTabState extends State<DashboardTab> {
                           const SizedBox(height: 14),
                         ],
                       'cards' => [
-                          IntrinsicHeight(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(child: _deadlineCard(p, nextDeadline)),
-                                const SizedBox(width: 12),
-                                Expanded(child: _busCard(p)),
-                              ],
-                            ),
-                          ),
+                          _deadlineCard(p, nextDeadline),
                           const SizedBox(height: 14),
                         ],
                       'focus' => [_buildProductivity(p, focus, timetable), const SizedBox(height: 24)],
@@ -534,16 +506,7 @@ class _DashboardTabState extends State<DashboardTab> {
     List<Widget> section(String id) => switch (id) {
           'next' => [holiday ? _holidayCard(p) : _buildHero(p, timetable, next, now, todayClasses), gap],
           'cards' => [
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: _deadlineCard(p, nextDeadline)),
-                    const SizedBox(width: 14),
-                    Expanded(child: _busCard(p)),
-                  ],
-                ),
-              ),
+              _deadlineCard(p, nextDeadline),
               gap,
             ],
           'focus' => [_buildProductivity(p, focus, timetable), const SizedBox(height: 26)],
@@ -594,6 +557,17 @@ class _DashboardTabState extends State<DashboardTab> {
           title: 'Semester ended',
           subtitle: 'Finalise and start fresh for next semester.',
           onTap: () => showDialog(context: context, builder: (_) => const EndSemesterDialog()),
+        ),
+        const SizedBox(height: 12),
+      ],
+      if (!holiday && timetable.userSessions.isEmpty) ...[
+        _banner(
+          p,
+          icon: Icons.add_chart_rounded,
+          color: p.accent,
+          title: 'Add your timetable',
+          subtitle: 'Scan it, build it, or pick a ready-made one.',
+          onTap: () => OnboardingScreen.addTimetable(context),
         ),
         const SizedBox(height: 12),
       ],
@@ -1079,40 +1053,6 @@ class _DashboardTabState extends State<DashboardTab> {
               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16, height: 1.15)),
           const SizedBox(height: 4),
           Text(t.type, style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 12)),
-        ],
-      ),
-    );
-  }
-
-  Widget _busCard(Palette p) {
-    final b = _nextBus;
-    return SoftCard(
-      radius: 28,
-      onTap: () => HomeNavigation.of(context, AppPage.bus),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.directions_bus_rounded, color: p.accent, size: 20),
-              const SizedBox(width: 6),
-              if (b != null && b.route.isNotEmpty) Text(b.route, style: TextStyle(fontWeight: FontWeight.w800, color: p.accent)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (b == null) ...[
-            Text('No more buses', style: TextStyle(fontWeight: FontWeight.w600, color: p.textPrimary)),
-            Text('today on your route', style: TextStyle(fontSize: 12, color: p.textSecondary)),
-          ] else ...[
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(formatCountdown(b.minutes),
-                  style: TextStyle(fontSize: 30, fontWeight: FontWeight.w300, letterSpacing: -1, color: p.textPrimary)),
-            ),
-            Text('Leaves ${b.departure}${(b.bus ?? '').isNotEmpty ? ' · ${b.bus}' : ''}',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: p.textSecondary)),
-          ],
         ],
       ),
     );

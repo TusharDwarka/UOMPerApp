@@ -82,7 +82,7 @@ class FocusScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     final focus = context.watch<FocusProvider>();
-    final modules = context.select<TimetableProvider, List<String>>((t) => t.userSessions.map((s) => s.subject).toSet().toList()..sort());
+    final modules = context.select<TimetableProvider, List<String>>((t) => t.activeSubjects);
     final todayIdx = DateTime.now().weekday - 1;
     final goalProgress = (focus.todayMinutes / focus.dailyGoalMinutes).clamp(0.0, 1.0);
     final activeDays = focus.weekMinutes().take(todayIdx + 1).where((m) => m > 0).length;

@@ -1,9 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uom_per_app/models/academic_task.dart';
 import 'package:uom_per_app/models/group_models.dart';
+import 'package:uom_per_app/models/class_session.dart';
 import 'package:uom_per_app/services/group_service.dart';
+import 'package:uom_per_app/services/preset_service.dart';
 import 'package:uom_per_app/services/sync_service.dart';
-import 'package:uom_per_app/utils/bus_utils.dart';
 import 'package:uom_per_app/utils/day_layout.dart';
 import 'package:uom_per_app/utils/meeting_links.dart';
 import 'package:uom_per_app/utils/time_utils.dart';
@@ -64,50 +65,6 @@ void main() {
     test('zero-length or inverted blocks still get a height', () {
       final laid = layoutDayBlocks([(600, 600)], startOf: (i) => i.$1, endOf: (i) => i.$2);
       expect(laid.single.end, greaterThan(laid.single.start));
-    });
-  });
-
-  group('bus utils', () {
-    test('trips are sorted, normalised and de-duplicated', () {
-      final sorted = sortTrips([
-        {'departure': '17:00', 'arrival': '18:20'},
-        {'departure': '6:00', 'arrival': '7:20'},
-        {'departure': '17:00', 'arrival': '18:20'}, // duplicate in the seed data
-        {'departure': '', 'arrival': ''}, // incomplete row
-        {'departure': '13:18', 'arrival': '~14:20', 'bus_name': 'UBS'},
-      ]);
-      expect(sorted.map((t) => t['departure']), ['06:00', '13:18', '17:00']);
-      expect(sorted[1]['arrival'], '~14:20', reason: 'approximate arrivals keep their ~');
-    });
-
-    test('a newly added time lands in chronological order, not at the end', () {
-      final route = normalizeRoute({
-        'schedules': {
-          'weekdays': [
-            {'departure': '06:14'},
-            {'departure': '08:05'},
-            {'departure': '07:10'}, // just added
-          ],
-        },
-      });
-      expect((route['schedules']['weekdays'] as List).map((t) => t['departure']), ['06:14', '07:10', '08:05']);
-    });
-
-    test('next trip is the first strictly after now', () {
-      final trips = sortTrips([
-        {'departure': '06:14'},
-        {'departure': '07:28'},
-        {'departure': '08:05'},
-      ]);
-      expect(nextTripIndex(trips, 7 * 60), 1);
-      expect(nextTripIndex(trips, 7 * 60 + 28), 2);
-      expect(nextTripIndex(trips, 9 * 60), -1);
-    });
-
-    test('day type for date', () {
-      expect(busDayIndexFor(DateTime(2026, 9, 25)), 0); // Friday
-      expect(busDayIndexFor(DateTime(2026, 9, 26)), 1); // Saturday
-      expect(busDayIndexFor(DateTime(2026, 9, 27)), 2); // Sunday
     });
   });
 
@@ -213,6 +170,36 @@ void main() {
     test('week key is the Monday of the week', () {
       expect(GroupService.weekKey(DateTime(2026, 9, 26)), '2026-09-21');
       expect(GroupService.weekKey(DateTime(2026, 9, 21)), '2026-09-21');
+    });
+  });
+
+  group('ready-made timetables', () {
+    TimetablePreset preset(List<Map<String, dynamic>> sessions) =>
+        TimetablePreset(id: 'P1', name: 'BSc Demo', sessions: sessions, updatedAt: DateTime(2026, 12, 1));
+
+    test("classes get stable ids and keep the user's cancelled dates across updates", () {
+      final v1 = PresetService.materialize(
+          preset([
+            {'key': 'aaa', 'subject': 'Stats', 'day': 'Monday', 'startTime': '09:00', 'endTime': '10:00'},
+          ]),
+          {});
+      expect(v1.single.syncId, 'preset_P1_aaa');
+      v1.single.cancelledDates = ['2026-12-07'];
+
+      final v2 = PresetService.materialize(
+          preset([
+            {'key': 'aaa', 'subject': 'Stats', 'day': 'Monday', 'startTime': '10:00', 'endTime': '11:00'},
+            {'key': 'bbb', 'subject': 'Databases', 'day': 'Tuesday', 'startTime': '09:00', 'endTime': '10:00'},
+          ]),
+          {for (final s in v1) s.syncId!: s});
+      expect(v2.map((s) => s.syncId), ['preset_P1_aaa', 'preset_P1_bbb']);
+      expect(v2.first.startTime, '10:00', reason: 'admin change applied');
+      expect(v2.first.cancelledDates, ['2026-12-07'], reason: 'user state kept');
+    });
+
+    test('publishing a timetable that came from a preset keeps the original keys', () {
+      expect(PresetService.keyOf(ClassSession()..syncId = 'preset_P1_aaa'), 'aaa');
+      expect(PresetService.keyOf(ClassSession()..syncId = 'abc123'), 'abc123');
     });
   });
 }

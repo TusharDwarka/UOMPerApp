@@ -202,6 +202,18 @@ void main() {
       t.setEndedModules({'databases': dateOnly(DateTime.now()).subtract(const Duration(days: 200))});
       expect(t.getClassesForDate(DateTime.now()).map((s) => s.subject), contains('Databases'));
     });
+
+    test('ended modules leave the pickers but stay reachable', () {
+      final t = tp();
+      expect(t.activeSubjects, ['Databases', 'Stats']);
+      t.setEndedModules({'databases': dateOnly(DateTime.now())});
+      expect(t.activeSubjects, ['Stats']);
+      expect(t.endedSubjects, ['Databases']);
+      expect(t.savedSubjects, isNot(contains('Databases')));
+      // Ended last semester: not hidden.
+      t.setEndedModules({'databases': dateOnly(DateTime.now()).subtract(const Duration(days: 200))});
+      expect(t.activeSubjects, ['Databases', 'Stats']);
+    });
   });
 
   group('activity', () {

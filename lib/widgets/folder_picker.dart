@@ -14,7 +14,7 @@ const unsortedFolder = 'Unsorted';
 List<String> availableFolders(ResourceProvider resources, TimetableProvider timetable) {
   return {
     ...resources.moduleNames,
-    ...timetable.userSessions.map((s) => s.subject),
+    ...timetable.activeSubjects,
     ...resources.customFolders,
   }.where((f) => f.trim().isNotEmpty && f != unsortedFolder && !resources.isHidden(f)).toList()
     ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));

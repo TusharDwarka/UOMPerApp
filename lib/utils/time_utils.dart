@@ -1,4 +1,4 @@
-/// Time helpers shared by the schedule, dashboard, widgets and bus screens.
+/// Time helpers shared by the schedule, dashboard and widgets.
 ///
 /// Times are stored as "HH:mm" strings. Older data (and AI imports) can
 /// contain "9:00", "9.00", "09:00:00" or "9:00 AM", which used to break both

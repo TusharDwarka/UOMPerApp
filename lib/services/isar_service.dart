@@ -3,7 +3,6 @@ import 'package:path_provider/path_provider.dart';
 import '../models/class_session.dart';
 import '../models/assessment.dart';
 import '../models/attendance_record.dart';
-import '../models/bus_route.dart';
 import '../models/note.dart';
 import '../models/academic_task.dart';
 import '../models/module_resource.dart';
@@ -23,7 +22,6 @@ class IsarService {
           ClassSessionSchema,
           AssessmentSchema,
           AttendanceRecordSchema,
-          BusRouteSchema,
           NoteSchema,
           AcademicTaskSchema,
           ModuleResourceSchema,

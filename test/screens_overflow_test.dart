@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +13,6 @@ import 'package:uom_per_app/models/class_session.dart';
 import 'package:uom_per_app/models/group_models.dart';
 import 'package:uom_per_app/screens/group_detail_screen.dart';
 import 'package:uom_per_app/screens/onboarding_screen.dart';
-import 'package:uom_per_app/services/bus_repository.dart';
 import 'package:uom_per_app/services/group_service.dart';
 import 'package:uom_per_app/providers/focus_provider.dart';
 import 'package:uom_per_app/models/module_record.dart';
@@ -25,7 +23,6 @@ import 'package:uom_per_app/providers/note_provider.dart';
 import 'package:uom_per_app/providers/resource_provider.dart';
 import 'package:uom_per_app/providers/timetable_provider.dart';
 import 'package:uom_per_app/screens/academic_tab.dart';
-import 'package:uom_per_app/screens/bus_tab.dart';
 import 'package:uom_per_app/screens/dashboard_tab.dart';
 import 'package:uom_per_app/screens/focus_screen.dart';
 import 'package:uom_per_app/screens/home_screen.dart';
@@ -204,7 +201,6 @@ void main() {
     'Schedule': () => const ScheduleTab(),
     'Hub': () => const AcademicTab(),
     'Board': () => const TodoBoardTab(),
-    'Bus': () => const BusTab(),
     'Files': () => const ResourcesTab(),
     'Notes': () => const NotesScreen(),
     'Print & export': () => const PrintCenterScreen(),
@@ -451,26 +447,6 @@ void main() {
   });
   }
 
-  for (final size in const [Size(320, 640), Size(390, 844), Size(640, 320)]) {
-    testWidgets('bus route menu fits at ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
-      _phone(tester, size);
-      SharedPreferences.setMockInitialValues({
-        SyncService.busPrefsKey: jsonEncode([BusRepository.presets.first]),
-      });
-      await tester.pumpWidget(Provider<SyncService>.value(
-        value: SyncService(FakeIsarService()),
-        child: MaterialApp(theme: AppTheme.light(), home: const BusTab()),
-      ));
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.byTooltip('Route options'));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      await tester.scrollUntilVisible(find.text('Delete route'), 50, scrollable: find.byType(Scrollable).last);
-      expect(find.text('Delete route'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    });
-  }
-
   Future<void> pumpGroup(WidgetTester tester, List<GroupSession> sessions, {Size size = const Size(360, 640)}) async {
     _phone(tester, size);
     final isar = FakeIsarService();
@@ -572,6 +548,11 @@ void main() {
     expect(saved.length, AppPage.count);
   });
 
+  test('pre-3.6 bottom bar order drops Bus (4) and shifts later pages', () {
+    expect(migrateNavOrderV1(['0', '4', '5', '9', '10']), ['0', '4', '8', '9']);
+    expect(migrateNavOrderV1(null), isNull);
+  });
+
   testWidgets('tapping checklist text does not toggle; the box does', (tester) async {
     final toggled = <int>[];
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: NoteBody(text: '☐ buy milk', onToggle: toggled.add))));
@@ -599,7 +580,7 @@ void main() {
                   NavDest(Icons.view_timeline_rounded, 'Schedule'),
                   NavDest(Icons.calendar_month_rounded, 'Hub'),
                   NavDest(Icons.view_kanban_rounded, 'Board'),
-                  NavDest(Icons.directions_bus_filled_rounded, 'Bus'),
+                  NavDest(Icons.folder_rounded, 'Files'),
                   NavDest(Icons.more_horiz_rounded, 'Settings'),
                 ],
                 selected: selected,

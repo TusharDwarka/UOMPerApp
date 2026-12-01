@@ -1,2 +1,2 @@
 // Placeholder for custom widgets
-// e.g. CustomNextClassCard, BusTile, etc.
+// e.g. CustomNextClassCard, etc.

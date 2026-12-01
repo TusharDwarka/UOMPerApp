@@ -14,6 +14,7 @@ import '../models/attendance_record.dart';
 import '../models/class_session.dart';
 import '../models/note.dart';
 import '../providers/record_provider.dart';
+import '../providers/timetable_provider.dart';
 import '../utils/ids.dart';
 import 'isar_service.dart';
 
@@ -27,7 +28,6 @@ import 'isar_service.dart';
 ///   users/{uid}/notes/{id}
 ///   users/{uid}/attendance/{id}
 ///   users/{uid}/settings/app_settings course, semester dates, folders
-///   users/{uid}/settings/bus_timetable
 ///
 /// Rules of the merge:
 ///  * every record has a random `syncId` and an `updatedAt` stamp;
@@ -51,11 +51,12 @@ class SyncService {
 
   final _changes = StreamController<Set<String>>.broadcast();
 
-  /// Emits the names of collections (or 'settings' / 'bus') changed remotely.
+  /// Emits the names of collections (or 'settings') changed remotely.
   Stream<Set<String>> get changes => _changes.stream;
 
   final List<StreamSubscription> _subs = [];
   String? _listeningUid;
+  Timer? _retry;
 
   final ValueNotifier<DateTime?> lastSynced = ValueNotifier(null);
   final ValueNotifier<bool> isSyncing = ValueNotifier(false);
@@ -143,7 +144,7 @@ class SyncService {
     }
   }
 
-  // ───────────────────────── Settings / bus ─────────────────────────
+  // ───────────────────────── Settings ─────────────────────────
 
   static const _settingsUpdatedKey = 'settings_updated_at';
 
@@ -189,37 +190,6 @@ class SyncService {
     }
   }
 
-  static const busPrefsKey = 'bus_locations_json';
-  static const busUpdatedKey = 'bus_updated_at';
-
-  Future<void> pushBus(List<Map<String, dynamic>> locations) async {
-    final now = DateTime.now().toIso8601String();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(busUpdatedKey, now);
-    final ref = userDoc;
-    if (ref == null) return;
-    try {
-      await ref
-          .collection('settings')
-          .doc('bus_timetable')
-          .set({'locations': locations, 'updatedAt': now})
-          .timeout(const Duration(seconds: 8));
-    } catch (e) {
-      debugPrint('Sync pushBus failed: $e');
-    }
-  }
-
-  Future<bool> _applyBus(Map<String, dynamic>? data) async {
-    if (data == null || data['locations'] is! List) return false;
-    final prefs = await SharedPreferences.getInstance();
-    final remote = DateTime.tryParse(data['updatedAt']?.toString() ?? '');
-    final local = DateTime.tryParse(prefs.getString(busUpdatedKey) ?? '');
-    if (local != null && remote != null && !remote.isAfter(local)) return false;
-    await prefs.setString(busPrefsKey, jsonEncode(data['locations']));
-    await prefs.setString(busUpdatedKey, (remote ?? DateTime.now()).toIso8601String());
-    return true;
-  }
-
   // ───────────────────────── Account switching ─────────────────────────
 
   static const _ownerKey = 'sync_owner_uid';
@@ -245,8 +215,8 @@ class SyncService {
       });
       for (final k in const [
         'courseName', 'hasCompletedSetup', 'semesterStartMs', 'semesterEndMs',
-        busPrefsKey, busUpdatedKey, 'isSwapped', 'resource_sections', 'custom_folders', _settingsUpdatedKey,
-        ...RecordProvider.prefsKeys,
+        'isSwapped', 'resource_sections', 'custom_folders', _settingsUpdatedKey,
+        ...RecordProvider.prefsKeys, ...TimetableProvider.presetPrefsKeys,
       ]) {
         await prefs.remove(k);
       }
@@ -271,7 +241,7 @@ class SyncService {
         'attendance': (await isar.attendanceRecords.where().findAll()).map((a) => a.toJson()).toList(),
         'prefs': {
           for (final k in const [
-            'courseName', 'hasCompletedSetup', 'semesterStartMs', 'semesterEndMs', busPrefsKey, 'resource_sections', 'custom_folders',
+            'courseName', 'hasCompletedSetup', 'semesterStartMs', 'semesterEndMs', 'resource_sections', 'custom_folders',
             ...RecordProvider.prefsKeys,
           ])
             if (prefs.get(k) != null) k: prefs.get(k),
@@ -303,8 +273,6 @@ class SyncService {
         if (await _mergeDocs(col, snap.docs)) changed.add(col);
         await _uploadLocalOnly(col, snap.docs.map((d) => (d.data()['syncId'] as String?) ?? d.id).toSet());
       }
-      final bus = await ref.collection('settings').doc('bus_timetable').get().timeout(const Duration(seconds: 8));
-      if (await _applyBus(bus.data())) changed.add('bus');
       lastSynced.value = DateTime.now();
       if (changed.isNotEmpty) _changes.add(changed);
     } catch (e) {
@@ -331,19 +299,37 @@ class SyncService {
         if (remoteDocs.isEmpty) return;
         if (await _mergeDocs(col, remoteDocs)) _changes.add({col});
         lastSynced.value = DateTime.now();
-      }, onError: (e) => debugPrint('Realtime $col error: $e')));
+      }, onError: _realtimeFailed));
     }
-    _subs.add(ref.collection('settings').doc('bus_timetable').snapshots().listen((snap) async {
-      if (snap.metadata.hasPendingWrites) return;
-      if (await _applyBus(snap.data())) _changes.add({'bus'});
-    }, onError: (e) => debugPrint('Realtime bus error: $e')));
     _subs.add(ref.collection('settings').doc('app_settings').snapshots().listen((snap) {
       if (snap.metadata.hasPendingWrites || snap.data() == null) return;
       _changes.add({'settings'});
-    }, onError: (e) => debugPrint('Realtime settings error: $e')));
+    }, onError: _realtimeFailed));
+  }
+
+  /// A listener died (network drop, token refresh...): catch up and
+  /// reconnect after a short pause instead of staying silently offline.
+  void _realtimeFailed(Object e) {
+    debugPrint('Realtime sync error, reconnecting: $e');
+    if (_retry?.isActive ?? false) return;
+    stopRealtime();
+    _retry = Timer(const Duration(seconds: 10), () async {
+      await syncAll();
+      startRealtime();
+    });
+  }
+
+  /// Full catch-up when the app comes back to the foreground (the live
+  /// listeners may have missed changes while the device slept).
+  Future<void> resync() async {
+    final last = lastSynced.value;
+    if (isSyncing.value || (last != null && DateTime.now().difference(last) < const Duration(seconds: 30))) return;
+    await syncAll();
+    startRealtime();
   }
 
   void stopRealtime() {
+    _retry?.cancel();
     for (final s in _subs) {
       s.cancel();
     }

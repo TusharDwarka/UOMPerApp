@@ -3,45 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:uom_per_app/models/academic_task.dart';
 import 'package:uom_per_app/models/class_session.dart';
 import 'package:uom_per_app/screens/notes_tab.dart';
-import 'package:uom_per_app/services/bus_repository.dart';
 import 'package:uom_per_app/services/pdf_export.dart';
 
 void main() {
-  group('bus route sharing', () {
-    final route = {
-      'location_name': "At Réduit (going to L'Escalier)",
-      'bus_route': '200',
-      'schedules': {
-        'weekdays': [
-          {'departure': '08:05', 'arrival': '09:11', 'bus_name': 'UBS'},
-          {'departure': '6:14', 'arrival': '7:20'},
-        ],
-        'saturdays': [],
-        'sundays_public_holidays': [],
-      },
-    };
-
-    test('round-trips through a share message, accents and all', () {
-      final message = BusRepository.shareMessage(route);
-      expect(message, contains('UOMBUS1:'));
-      final decoded = BusRepository.decodeRoute('Hey try this bus!\n$message\nthanks');
-      expect(decoded, isNotNull);
-      expect(decoded!['location_name'], "At Réduit (going to L'Escalier)");
-      final trips = decoded['schedules']['weekdays'] as List;
-      expect(trips.map((t) => t['departure']), ['06:14', '08:05'], reason: 'normalised and sorted on import');
-      expect(trips.last['bus_name'], 'UBS');
-    });
-
-    test('rejects text without a valid code', () {
-      expect(BusRepository.decodeRoute('no code here'), isNull);
-      expect(BusRepository.decodeRoute('UOMBUS1:not-really-base64!!'), isNull);
-    });
-
-    test('presets are available but not forced on new users', () {
-      expect(BusRepository.presets, isNotEmpty);
-    });
-  });
-
   group('note formatting', () {
     test('ticking a checklist line', () {
       const text = '# Revision\n☐ Chapter 1\n☑ Chapter 2\n• bullet';
@@ -122,19 +86,6 @@ void main() {
         final bytes = await PdfExport.todoPages(tasks: tasks, groupBy: g, blankLines: 30);
         expect(String.fromCharCodes(bytes.take(4)), '%PDF');
       }
-    });
-
-    test('bus timetable PDF renders', () async {
-      final bytes = await PdfExport.busTimetable({
-        'location_name': "At Réduit (going to L'Escalier)",
-        'bus_route': '200',
-        'schedules': {
-          'weekdays': [for (var h = 6; h < 19; h++) {'departure': '${h.toString().padLeft(2, '0')}:14', 'arrival': '${(h + 1).toString().padLeft(2, '0')}:20', 'bus_name': 'UBS'}],
-          'saturdays': [],
-          'sundays_public_holidays': [{'departure': '06:44'}],
-        },
-      });
-      expect(String.fromCharCodes(bytes.take(4)), '%PDF');
     });
 
     test('month and week planners render', () async {

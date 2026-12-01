@@ -1,7 +1,7 @@
 ﻿name: uom_per_app
 description: A new Flutter project for University Management.
 publish_to: 'none'
-version: 3.5.0+35
+version: 3.6.0+36
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

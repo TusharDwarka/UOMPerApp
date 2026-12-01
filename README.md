@@ -1,6 +1,6 @@
 # UOM Personal Student App 🎓
 
-A companion app for University of Mauritius students — timetable, deadlines, bus times, files, focus
+A companion app for University of Mauritius students — timetable, deadlines, grades, files, focus
 timer and study groups — on Android and Windows, synced through one account.
 
 🌐 **Website: [uomper.pages.dev](https://uomper.pages.dev)**
@@ -9,11 +9,25 @@ timer and study groups — on Android and Windows, synced through one account.
 
 Grab the latest build from the [**website**](https://uomper.pages.dev/#download) or from [**Releases**](https://github.com/TusharDwarka/UOMPerApp/releases/latest):
 
-- **Android** — `UOMPer-v3.5-android.apk`. Open it on your phone and allow "install unknown apps" when asked.
+- **Android** — `UOMPer-v3.6-android.apk`. Open it on your phone and allow "install unknown apps" when asked.
   If Android offers to scan the app, that's Google Play Protect checking an app it hasn't seen: tap *Scan app* and
   install if it passes.
-- **Windows** — `UOMPer-v3.5-windows.zip`. Unzip anywhere and run `uom_per_app.exe` (keep the other files next to it).
-  Windows SmartScreen may warn because the app isn't signed: *More info → Run anyway*.
+- **Windows** — `UOMPer-v3.6-windows-setup.exe`. Run it: UOMPer installs like any app (no admin needed), shows up in
+  the Start menu and Windows search, can add a desktop icon, and uninstalls from *Settings → Apps*. Newer setups update
+  it in place. Windows SmartScreen may warn because the app isn't signed: *More info → Run anyway*.
+  Used the zip before? Run the setup, then delete the old folder: your data is kept (it lives in Documents).
+  Prefer no installer? `UOMPer-v3.6-windows.zip` still works: unzip anywhere and run `uom_per_app.exe`.
+
+### What's new in v3.6
+
+- **Start without a timetable**: *Skip for now* on first launch, then *Add timetable* from Home or Settings whenever
+  you like. Notes, tasks and everything you did before stay.
+- **Ready-made timetables**: pick your programme's timetable instead of scanning one. When it's corrected, your copy
+  updates by itself (classes you added yourself are kept).
+- **Sync catches up on its own** when you reopen the app or the connection comes back.
+- **Ended modules stop cluttering lists**: they're hidden from every module picker (one tap shows them again).
+- **Windows installer** with a Start menu entry.
+- **The bus timetable is gone.** On Android, remove the old bus widget from your home screen.
 
 ### Moving from v3.4 or earlier (Android)
 
@@ -21,7 +35,7 @@ v3.5 has a new app ID and signing key, so it installs **as a second app** next t
 
 1. In the old app, open **Settings**. Guests: tap **Create account** first, or your data can't be moved.
 2. Go online, tap **Sync now** and wait for **Synced**.
-3. Install v3.5 and sign in with the same account.
+3. Install the latest version (v3.6) and sign in with the same account.
 4. Check your data, then uninstall the old app. Add your home-screen widgets again.
 
 Attached files, Focus timer history, home layout and theme stay in the old app, so save any files you need first.
@@ -46,7 +60,8 @@ Attached files, Focus timer history, home layout and theme stay in the old app, 
 ## ✨ Features
 
 ### 📅 Schedule
-- AI timetable import (photo/PDF), week-aware classes, one-off classes.
+- AI timetable import (photo/PDF), a **ready-made timetable** for your programme (kept up to date for you), or build it
+  by hand. No timetable yet? *Skip for now* and add one later. Week-aware classes, one-off classes.
 - **Day, Week and Month views**: the day timeline, a Mon–Fri grid of the whole week, and a month calendar (tap a day to open it).
 - Day view with correct hour alignment, early/late classes, side-by-side overlapping classes and a live "now" line.
 - Tap a class for homework, a reminder and **Join Meet/Teams/Zoom** (paste a link on any class or event).
@@ -57,7 +72,7 @@ Attached files, Focus timer history, home layout and theme stay in the old app, 
 - Calendar with **per-event colours** and **multi-day (spanning) events** drawn as continuous bars; finished items turn **green with a tick**.
 - **Remind me**: 1 hour / 1–3 days / 1 week before, or any custom time — several per item.
 - **Share** an item as a message (WhatsApp…) or post it straight to a study group's calendar.
-- Every new task asks **which module it's for** (or *Personal*).
+- Every new task asks **which module it's for** (or *Personal*). Ended modules are tucked behind *Show ended*.
 - Day agenda (classes + events), 14-day "coming up" strip.
 
 ### ✅ Board (Kanban)
@@ -89,11 +104,6 @@ Attached files, Focus timer history, home layout and theme stay in the old app, 
 - Printable planners: lined / dotted / grid note paper, month calendar, week planner with your classes.
 - Built-in PDF viewer for your files.
 
-### 🚌 Bus
-- Opens on the **next departure** with a live countdown; earlier buses are collapsed.
-- Add a time and it drops into the right slot (arrival pre-filled from the usual journey time); paste many times at once.
-- New users start empty: create a route, use a ready-made one, or **import** a route a friend shared (Route menu → Share route sends a code over WhatsApp/group chat).
-
 ### 📁 Files
 - Module folders + your own folders, with **custom sections** (add / rename / delete). Move, rename, search.
 - Saving a shared file, sorting the inbox or moving a file uses one sheet with **folder and section dropdowns** (deleted folders stay hidden).
@@ -114,7 +124,13 @@ Attached files, Focus timer history, home layout and theme stay in the old app, 
 
 ### 🔐 Accounts & sync
 - Email/password sign-in (or guest, upgradable later without losing data).
-- Everything personal syncs live between phone and PC; the app works offline and catches up later.
+- Everything personal syncs live between phone and PC, and catches up by itself when you reopen the app or get back
+  online. The app works offline.
+
+### 🗂 Ready-made timetables (admin)
+- The admin account (set in `PresetService.adminUid` and `firestore.rules`) gets *Settings → Manage ready-made
+  timetables*: publish your own timetable as a preset, then edit your timetable and press *Update* — everyone who picked
+  it gets the change. Only that account can write `presets/` (enforced by the rules).
 
 ## 🔧 One-time Firebase setup
 
@@ -126,7 +142,7 @@ Attached files, Focus timer history, home layout and theme stay in the old app, 
    firebase login
    firebase deploy --only firestore:rules
    ```
-   Without the rules deployed, Groups will get "permission denied".
+   Without the rules deployed, Groups and ready-made timetables will get "permission denied".
 
 ## 🚀 Getting started
 
@@ -140,6 +156,15 @@ flutter test                # logic + layout/overflow tests
 
 Release APKs are signed with a private key that isn't in the repo. To build one, create your own keystore and an
 `android/key.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
+
+Windows installer ([Inno Setup 6](https://jrsoftware.org/isinfo.php), `winget install JRSoftware.InnoSetup`):
+
+```bash
+flutter build windows --release
+# ISCC.exe lives in %LOCALAPPDATA%/Programs/Inno Setup 6/
+ISCC.exe /DAppVersion=3.6.0 windows/installer/uomper.iss
+# → build/installer/UOMPer-v3.6-windows-setup.exe
+```
 
 ## 🛠 Tech stack
 Flutter · Provider · Isar (local DB) · Firebase Auth + Cloud Firestore (sync & groups) · Gemini (timetable import)

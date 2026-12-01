@@ -88,6 +88,12 @@ service cloud.firestore {
       }
     }
 
+    // ───────────── Ready-made timetables: everyone reads, only the admin writes ─────────────
+    match /presets/{id} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == 'JEijP9lVNNPAnnVzwRKIO6USl2S2';
+    }
+
     // Join codes can be looked up one at a time but never listed.
     match /joinCodes/{code} {
       allow get: if signedIn();

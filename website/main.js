@@ -482,7 +482,7 @@
 
     const find = (re) => rel.assets.find((a) => re.test(a.name));
     const android = find(/\.apk$/i);
-    const windows = find(/windows.*\.zip$/i) || find(/\.zip$/i);
+    const windows = find(/setup.*\.exe$/i) || find(/windows.*\.zip$/i) || find(/\.zip$/i);
     const verMatch = (android || windows || {}).name?.match(/-(v\d+(?:\.\d+)*)/i);
     const version = verMatch ? verMatch[1] : (rel.name || rel.tag);
     const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
@@ -496,7 +496,7 @@
       const el = document.querySelector('[data-date]');
       if (el && !isNaN(d)) el.textContent = ` · ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
     }
-    [['android', android, 'APK'], ['windows', windows, 'ZIP']].forEach(([key, a, kind]) => {
+    [['android', android, 'APK'], ['windows', windows, /\.exe$/i.test(windows?.name || '') ? 'Installer' : 'ZIP']].forEach(([key, a, kind]) => {
       if (!a) return;
       document.querySelectorAll(`[data-asset="${key}"]`).forEach((el) => { el.href = a.url; });
       const size = document.querySelector(`[data-size="${key}"]`);

@@ -107,6 +107,7 @@ class _AddEditTaskSheetState extends State<AddEditTaskSheet> {
 
   /// The user has to tap which module this is for (or "Personal").
   late bool _moduleChosen;
+  bool _showEnded = false;
   late List<int> _remind;
 
   @override
@@ -216,12 +217,15 @@ class _AddEditTaskSheetState extends State<AddEditTaskSheet> {
     final p = Palette.of(context);
     final isEditing = widget.taskToEdit != null;
     final timetable = context.read<TimetableProvider>();
-    final allSubjects = timetable.scheduleSubjects;
-    // Ended modules drop out of the chips (still reachable by typing).
+    // Ended modules hide behind "Show N ended" (and stay reachable by typing).
+    final ended = timetable.endedSubjects;
+    final current = _subject.text.trim().toLowerCase();
     final subjects = [
-      for (final m in allSubjects)
-        if (!timetable.isModuleEnded(m) || _subject.text.trim().toLowerCase() == m.toLowerCase()) m
+      ...timetable.activeSubjects,
+      for (final m in ended)
+        if (_showEnded || current == m.toLowerCase()) m
     ];
+    final hiddenEnded = ended.where((m) => !subjects.contains(m)).length;
     final personal = _moduleChosen && _subject.text.trim().isEmpty;
     final showRoom = _type == 'Exam' || _type == 'Test' || _type == 'Other' || _room.text.isNotEmpty;
 
@@ -361,6 +365,14 @@ class _AddEditTaskSheetState extends State<AddEditTaskSheet> {
                             _moduleChosen = sel;
                           }),
                         ),
+                        if (hiddenEnded > 0 || _showEnded && ended.isNotEmpty)
+                          ActionChip(
+                            avatar: Icon(_showEnded ? Icons.expand_less_rounded : Icons.history_rounded, size: 16, color: p.textSecondary),
+                            label: Text(_showEnded ? 'Hide ended' : 'Show $hiddenEnded ended'),
+                            backgroundColor: p.surface,
+                            labelStyle: TextStyle(color: p.textSecondary, fontWeight: FontWeight.w600),
+                            onPressed: () => setState(() => _showEnded = !_showEnded),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -370,7 +382,7 @@ class _AddEditTaskSheetState extends State<AddEditTaskSheet> {
                     focusNode: _subjectFocus,
                     optionsBuilder: (v) {
                       final q = v.text.toLowerCase();
-                      return subjects.where((s) => s.toLowerCase().contains(q) && s.toLowerCase() != q);
+                      return timetable.scheduleSubjects.where((s) => s.toLowerCase().contains(q) && s.toLowerCase() != q);
                     },
                     fieldViewBuilder: (context, controller, focus, onSubmit) => TextField(
                       controller: controller,

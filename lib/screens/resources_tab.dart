@@ -77,6 +77,7 @@ class _FilesView extends StatefulWidget {
 
 class _FilesViewState extends State<_FilesView> {
   String _query = '';
+  bool _showEnded = false;
 
   @override
   Widget build(BuildContext context) {
@@ -84,10 +85,13 @@ class _FilesViewState extends State<_FilesView> {
     final resources = context.watch<ResourceProvider>();
     final timetable = context.watch<TimetableProvider>();
 
-    final modules = {...resources.moduleNames, ...timetable.userSessions.map((s) => s.subject)}
+    final allModules = {...resources.moduleNames, ...timetable.scheduleSubjects}
         .where((m) => !resources.customFolders.contains(m) && !resources.isHidden(m))
         .toList()
       ..sort();
+    // Ended modules fold away under their own section; their files stay.
+    final modules = allModules.where((m) => !timetable.isModuleEnded(m)).toList();
+    final ended = allModules.where(timetable.isModuleEnded).toList();
     final custom = resources.customFolders;
     final hidden = resources.hiddenFolders;
 
@@ -128,6 +132,18 @@ class _FilesViewState extends State<_FilesView> {
             )
           else
             _grid(modules, resources, false),
+          if (ended.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: Icon(_showEnded ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 18),
+                label: Text('${_showEnded ? 'Hide' : 'Show'} ended modules (${ended.length})'),
+                onPressed: () => setState(() => _showEnded = !_showEnded),
+              ),
+            ),
+            if (_showEnded) _grid(ended, resources, false),
+          ],
           const SizedBox(height: 22),
           SectionLabel('My folders', trailing: Text('${custom.length}', style: TextStyle(color: p.textMuted))),
           if (custom.isEmpty)

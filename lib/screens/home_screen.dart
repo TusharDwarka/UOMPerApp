@@ -13,7 +13,6 @@ import '../widgets/desktop_shell.dart';
 import '../widgets/folder_picker.dart';
 import '../widgets/ui.dart';
 import 'academic_tab.dart';
-import 'bus_tab.dart';
 import 'dashboard_tab.dart';
 import 'focus_screen.dart';
 import 'grades_screen.dart';
@@ -27,12 +26,20 @@ import 'todo_board_tab.dart';
 /// Page indices. Mobile shows the user's first [barSlots] pages (see
 /// [navOrderFrom]) in the pill bar plus "More".
 class AppPage {
-  static const home = 0, schedule = 1, hub = 2, board = 3, bus = 4, files = 5, notes = 6, groups = 7, focus = 8, settings = 9;
-  static const grades = 10;
-  static const count = 11, barSlots = 5;
+  static const home = 0, schedule = 1, hub = 2, board = 3, files = 4, notes = 5, groups = 6, focus = 7, settings = 8;
+  static const grades = 9;
+  static const count = 10, barSlots = 5;
 }
 
-const _navOrderKey = 'nav_order';
+const _navOrderKey = 'nav_order_v2';
+
+/// Pre-3.6 order had Bus at index 4: drop it and shift the pages after it.
+List<String>? migrateNavOrderV1(List<String>? old) => old == null
+    ? null
+    : [
+        for (final s in old)
+          if (int.tryParse(s) case final i? when i != 4) '${i > 4 ? i - 1 : i}'
+      ];
 
 /// Saved page order → full valid order: keeps the user's order, drops
 /// unknown/duplicate entries and appends pages added in newer versions.
@@ -56,7 +63,6 @@ const _destinations = <NavDest>[
   NavDest(Icons.view_timeline_rounded, 'Schedule'),
   NavDest(Icons.calendar_month_rounded, 'Hub'),
   NavDest(Icons.view_kanban_rounded, 'Board'),
-  NavDest(Icons.directions_bus_filled_rounded, 'Bus'),
   NavDest(Icons.folder_rounded, 'Files'),
   NavDest(Icons.sticky_note_2_rounded, 'Notes'),
   NavDest(Icons.groups_rounded, 'Groups'),
@@ -97,7 +103,6 @@ class _HomeScreenState extends State<HomeScreen> {
     const ScheduleTab(),
     const AcademicTab(),
     const TodoBoardTab(),
-    const BusTab(),
     const ResourcesTab(),
     const NotesScreen(),
     const GroupsScreen(),
@@ -110,7 +115,8 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((prefs) {
-      if (mounted) setState(() => _navOrder = navOrderFrom(prefs.getStringList(_navOrderKey)));
+      final saved = prefs.getStringList(_navOrderKey) ?? migrateNavOrderV1(prefs.getStringList('nav_order'));
+      if (mounted) setState(() => _navOrder = navOrderFrom(saved));
     });
     if (_isMobile) {
       _intentDataStreamSubscription = ReceiveSharingIntent.instance.getMediaStream().listen((value) {
@@ -136,8 +142,6 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _selectedIndex = AppPage.schedule);
       case 'tasks':
         setState(() => _selectedIndex = AppPage.board);
-      case 'bus':
-        setState(() => _selectedIndex = AppPage.bus);
     }
   }
 

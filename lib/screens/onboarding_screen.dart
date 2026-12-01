@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../models/class_session.dart';
 import '../providers/timetable_provider.dart';
 import '../services/ai_service.dart';
+import 'presets_screen.dart';
 import '../widgets/add_edit_class_sheet.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
@@ -13,7 +14,14 @@ import '../widgets/ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key});
+  /// Opened from Home/Settings to add (or replace) classes later: saves the
+  /// classes and closes, leaving notes, tasks and grades untouched.
+  final bool addOnly;
+  const OnboardingScreen({super.key, this.addOnly = false});
+
+  /// Pushes the add-a-timetable flow on top of the app.
+  static Future<void> addTimetable(BuildContext context) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const OnboardingScreen(addOnly: true)));
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -59,7 +67,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
     _semesterEnd = _semesterStart.add(const Duration(days: 105)); // 15 weeks
     _semesterEndController.text = '${_semesterEnd!.year}-${_semesterEnd!.month.toString().padLeft(2, '0')}-${_semesterEnd!.day.toString().padLeft(2, '0')}';
     // Starting a new semester keeps the programme name.
-    _courseNameController.text = context.read<TimetableProvider>().courseName;
+    final tp = context.read<TimetableProvider>();
+    _courseNameController.text = tp.courseName;
+    if (widget.addOnly) {
+      _semesterStart = tp.semesterStart;
+      _semesterEnd = tp.semesterEnd;
+      _semesterStartController.text = _ymd(_semesterStart);
+      _semesterEndController.text = _semesterEnd == null ? '' : _ymd(_semesterEnd!);
+    }
   }
 
   @override
@@ -196,6 +211,35 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
     }
   }
 
+  /// Uses a ready-made timetable instead of scanning one. The app then
+  /// follows it, so the admin's later changes arrive automatically.
+  Future<void> _usePreset() async {
+    final preset = await pickPreset(context);
+    if (preset == null || !mounted) return;
+    setState(() => _isSaving = true);
+    try {
+      final provider = context.read<TimetableProvider>();
+      final course = _courseNameController.text.trim();
+      await provider.setCourseName(course.isNotEmpty ? course : preset.programme);
+      await provider.setSemesterDates(_semesterStart, _semesterEnd);
+      await provider.setStudyPeriod(year: preset.year, semester: preset.semester);
+      await provider.applyPreset(preset, replaceAll: true);
+      if (!mounted) return;
+      if (widget.addOnly) {
+        await provider.rescheduleReminders();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Using "${preset.name}"')));
+        Navigator.of(context).pop();
+      } else {
+        _goToStep(4);
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Couldn't use that timetable: $e")));
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
   Future<void> _saveAndFinish() async {
     if (_isSaving) return;
     setState(() => _isSaving = true);
@@ -241,6 +285,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
       // Setup is marked complete in _finishSetup: flipping it here made the
       // app jump to Home before the notification step could be shown.
 
+      if (widget.addOnly) {
+        await provider.rescheduleReminders();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Timetable saved · ${sessions.length} classes')));
+          Navigator.of(context).pop();
+        }
+        return;
+      }
       // Instead of going to home screen, go to notifications permission step
       if (mounted) {
         _goToStep(4);
@@ -419,8 +471,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _badge(p, Icons.school_rounded),
-          const SizedBox(height: 26),
+          if (widget.addOnly) ...[
+            CircleIconButton(icon: Icons.close_rounded, tooltip: 'Close', onPressed: () => Navigator.of(context).pop()),
+            const SizedBox(height: 22),
+          ] else ...[
+            _badge(p, Icons.school_rounded),
+            const SizedBox(height: 26),
+          ],
           _heading(p, 'What are\nyou studying?', 'Your course name helps the AI read your timetable.'),
           const SizedBox(height: 28),
           SoftCard(
@@ -464,9 +521,28 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
             }
             _goToStep(1);
           }),
+          if (!widget.addOnly) ...[
+            const SizedBox(height: 8),
+            Center(
+              child: TextButton(
+                onPressed: _skipSetup,
+                child: Text('Skip for now, add my timetable later', style: TextStyle(color: p.textSecondary)),
+              ),
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  /// Straight into the app with no classes. Everything works without a
+  /// timetable; Home shows "Add timetable" until one is added.
+  Future<void> _skipSetup() async {
+    final provider = context.read<TimetableProvider>();
+    final course = _courseNameController.text.trim();
+    if (course.isNotEmpty) await provider.setCourseName(course);
+    await provider.setSemesterDates(_semesterStart, _semesterEnd);
+    await provider.setSetupCompleted(true);
   }
 
   // ==========================================
@@ -486,6 +562,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
             _errorBox(_errorMessage!),
           ],
           const SizedBox(height: 24),
+          SoftCard(
+            radius: 26,
+            color: p.accentSoft,
+            padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
+            onTap: _isSaving ? null : _usePreset,
+            child: Row(children: [
+              Icon(Icons.event_note_rounded, color: p.accent),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Ready-made timetable', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: p.textPrimary)),
+                  Text('Pick your programme; it stays up to date for you', style: TextStyle(fontSize: 12, color: p.textSecondary)),
+                ]),
+              ),
+              Icon(Icons.chevron_right_rounded, color: p.accent),
+            ]),
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(

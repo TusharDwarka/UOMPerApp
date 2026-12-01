@@ -52,7 +52,6 @@ const _groups = <(String, List<_Dest>)>[
   ]),
   ('Campus', [
     _Dest(AppPage.groups, Icons.groups_outlined, 'Groups'),
-    _Dest(AppPage.bus, Icons.directions_bus_outlined, 'Bus'),
   ]),
 ];
 
