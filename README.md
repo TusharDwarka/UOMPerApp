@@ -53,7 +53,7 @@ Attached files, Focus timer history, home layout and theme stay in the old app, 
 
 | Windows |
 |:---:|
-| ![The Windows app: sidebar, Home and the command palette](docs/screenshots/windows.png) |
+| ![The Windows app: sidebar and Home](docs/screenshots/windows.png) |
 
 <sub>Rendered from the real screens with demo data: `flutter test tools/readme_screenshots_test.dart --update-goldens`.</sub>
 

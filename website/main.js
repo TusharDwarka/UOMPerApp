@@ -210,7 +210,7 @@
     if (!tabs.length || !img) return;
     const DUR = 5000;
     list.style.setProperty('--dur', DUR + 'ms');
-    tabs.forEach((t) => { const p = new Image(); p.src = `assets/screens/${t.dataset.shot}.webp`; });
+    tabs.forEach((t) => { const p = new Image(); p.src = `assets/screens/${t.dataset.shot}.webp?v=3.6`; });
 
     let current = 0, timer = 0, auto = !reduceMotion;
 
@@ -220,7 +220,7 @@
       const t = tabs[current];
       img.classList.add('swap');
       setTimeout(() => {
-        img.src = `assets/screens/${t.dataset.shot}.webp`;
+        img.src = `assets/screens/${t.dataset.shot}.webp?v=3.6`;
         img.alt = `${t.querySelector('strong').textContent} screen`;
         const done = () => img.classList.remove('swap');
         if (img.complete) requestAnimationFrame(done); else img.onload = done;
