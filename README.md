@@ -9,24 +9,30 @@ timer and study groups — on Android and Windows, synced through one account.
 
 Grab the latest build from the [**website**](https://uomper.pages.dev/#download) or from [**Releases**](https://github.com/TusharDwarka/UOMPerApp/releases/latest):
 
-- **Android** — `UOMPer-v3.6-android.apk`. Open it on your phone and allow "install unknown apps" when asked.
+- **Android** (phones and tablets) — `UOMPer-v3.7-android.apk`. Open it on your phone and allow "install unknown apps" when asked.
   If Android offers to scan the app, that's Google Play Protect checking an app it hasn't seen: tap *Scan app* and
   install if it passes.
-- **Windows** — `UOMPer-v3.6-windows-setup.exe`. Run it: UOMPer installs like any app (no admin needed), shows up in
+- **Windows** — `UOMPer-v3.7-windows-setup.exe`. Run it: UOMPer installs like any app (no admin needed), shows up in
   the Start menu and Windows search, can add a desktop icon, and uninstalls from *Settings → Apps*. Newer setups update
   it in place. Windows SmartScreen may warn because the app isn't signed: *More info → Run anyway*.
   Used the zip before? Run the setup, then delete the old folder: your data is kept (it lives in Documents).
-  Prefer no installer? `UOMPer-v3.6-windows.zip` still works: unzip anywhere and run `uom_per_app.exe`.
+  Prefer no installer? `UOMPer-v3.7-windows.zip` still works: unzip anywhere and run `uom_per_app.exe`.
 
-### What's new in v3.6
+### What's new in v3.7
 
-- **Start without a timetable**: *Skip for now* on first launch, then *Add timetable* from Home or Settings whenever
-  you like. Notes, tasks and everything you did before stay.
-- **Ready-made timetables**: pick your programme's timetable instead of scanning one. When it's corrected, your copy
-  updates by itself (classes you added yourself are kept).
-- **Sync catches up on its own** when you reopen the app or the connection comes back.
-- **Ended modules stop cluttering lists**: they're hidden from every module picker (one tap shows them again).
-- **Windows installer** with a Start menu entry.
+- **Tablets get their own layout.** Turned sideways, Schedule, Hub, Notes, Grades, Focus, Groups and Settings show two
+  panes side by side, Home splits into two columns, and Schedule opens on the week. Held upright, content stays
+  centred instead of stretching edge to edge.
+- **More ready-made timetables**: course reps can now publish their course's timetable, so it's no longer only one
+  programme. Want to be the rep for yours? Copy *Your user ID* from Settings and send it to the admin.
+- **Notes on tablets** open next to the list and save as you type.
+
+### What was new in v3.6
+
+- **Start without a timetable**: *Skip for now* on first launch, then *Add timetable* from Home or Settings.
+- **Ready-made timetables**: pick your programme's timetable instead of scanning one; corrections reach you by
+  themselves.
+- **Sync catches up on its own**, ended modules are hidden from module pickers, and Windows has an installer.
 - **The bus timetable is gone.** On Android, remove the old bus widget from your home screen.
 
 ### Moving from v3.4 or earlier (Android)
@@ -35,7 +41,7 @@ v3.5 has a new app ID and signing key, so it installs **as a second app** next t
 
 1. In the old app, open **Settings**. Guests: tap **Create account** first, or your data can't be moved.
 2. Go online, tap **Sync now** and wait for **Synced**.
-3. Install the latest version (v3.6) and sign in with the same account.
+3. Install the latest version (v3.7) and sign in with the same account.
 4. Check your data, then uninstall the old app. Add your home-screen widgets again.
 
 Attached files, Focus timer history, home layout and theme stay in the old app, so save any files you need first.
@@ -162,8 +168,8 @@ Windows installer ([Inno Setup 6](https://jrsoftware.org/isinfo.php), `winget in
 ```bash
 flutter build windows --release
 # ISCC.exe lives in %LOCALAPPDATA%/Programs/Inno Setup 6/
-ISCC.exe /DAppVersion=3.6.0 windows/installer/uomper.iss
-# → build/installer/UOMPer-v3.6-windows-setup.exe
+ISCC.exe /DAppVersion=3.7.0 windows/installer/uomper.iss
+# → build/installer/UOMPer-v3.7-windows-setup.exe
 ```
 
 ## 🛠 Tech stack
