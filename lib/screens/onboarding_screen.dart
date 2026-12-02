@@ -40,7 +40,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
   String _selectedMimeType = 'image/png';
 
   // Step 3 — AI processing
-  bool _isProcessing = false;
   bool _isSaving = false;
   String? _errorMessage;
 
@@ -162,10 +161,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
       return;
     }
 
-    setState(() {
-      _isProcessing = true;
-      _errorMessage = null;
-    });
+    setState(() => _errorMessage = null);
 
     _goToStep(2); // Processing step
 
@@ -184,7 +180,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
       setState(() {
         _parsedSessions = results;
         _sessionSelected = List.generate(results.length, (_) => true);
-        _isProcessing = false;
       });
       _goToStep(3); // Confirm step
     } catch (e) {
@@ -203,10 +198,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
         msg = "Network error. Please check your internet connection.";
       }
 
-      setState(() {
-        _isProcessing = false;
-        _errorMessage = msg;
-      });
+      setState(() => _errorMessage = msg);
       _goToStep(1); // Back to upload step
     }
   }
