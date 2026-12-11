@@ -1,13 +1,14 @@
 ; Windows installer for UOMPer (Inno Setup 6).
 ; Build the app first, then the installer:
 ;   flutter build windows --release
-;   "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" /DAppVersion=3.6.0 windows\installer\uomper.iss
+;   "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" /DAppVersion=3.8.0 windows\installer\uomper.iss
 ; Output: build\installer\UOMPer-v<version>-windows-setup.exe
 ;
 ; Installs per user (no admin prompt) into %LOCALAPPDATA%\Programs\UOMPer, adds
 ; a Start menu entry (so the app shows up in Windows search), an optional
 ; desktop icon and an uninstaller. The fixed AppId makes a newer setup
-; upgrade the old install in place. User data lives in Documents and is
+; upgrade the old install in place. User data lives in %APPDATA%\com.example\uom_per_app
+; (older builds: Documents) and is
 ; never touched by install/uninstall.
 
 #ifndef AppVersion

@@ -9,16 +9,24 @@ timer and study groups — on Android and Windows, synced through one account.
 
 Grab the latest build from the [**website**](https://uomper.pages.dev/#download) or from [**Releases**](https://github.com/TusharDwarka/UOMPerApp/releases/latest):
 
-- **Android** (phones and tablets) — `UOMPer-v3.7-android.apk`. Open it on your phone and allow "install unknown apps" when asked.
+- **Android** (phones and tablets) — `UOMPer-v3.8-android.apk`. Open it on your phone and allow "install unknown apps" when asked.
   If Android offers to scan the app, that's Google Play Protect checking an app it hasn't seen: tap *Scan app* and
   install if it passes.
-- **Windows** — `UOMPer-v3.7-windows-setup.exe`. Run it: UOMPer installs like any app (no admin needed), shows up in
+- **Windows** — `UOMPer-v3.8-windows-setup.exe`. Run it: UOMPer installs like any app (no admin needed), shows up in
   the Start menu and Windows search, can add a desktop icon, and uninstalls from *Settings → Apps*. Newer setups update
   it in place. Windows SmartScreen may warn because the app isn't signed: *More info → Run anyway*.
-  Used the zip before? Run the setup, then delete the old folder: your data is kept (it lives in Documents).
-  Prefer no installer? `UOMPer-v3.7-windows.zip` still works: unzip anywhere and run `uom_per_app.exe`.
+  Used the zip before? Run the setup, then delete the old folder: your data is kept.
+  Prefer no installer? `UOMPer-v3.8-windows.zip` still works: unzip anywhere and run `uom_per_app.exe`.
 
-### What's new in v3.7
+### What's new in v3.8
+
+- **Your files stay yours.** If someone else signs in to UOMPer on your phone, tablet or PC, they no longer see your
+  Files folders, attached files, focus history or study-group reminders. Sign back in and they're all there again.
+- **Safer data on Windows.** The app's data moved from Documents into its own AppData folder, so OneDrive can't make
+  conflicting copies of it. Your data is copied over on first launch, and the old copy stays in Documents as a backup.
+  Once v3.8 shows your data, you can delete `default.isar`, `default.isar-lck` and any `default-*.isar` files from Documents.
+
+### What was new in v3.7
 
 - **Tablets get their own layout.** Turned sideways, Schedule, Hub, Notes, Grades, Focus, Groups and Settings show two
   panes side by side, Home splits into two columns, and Schedule opens on the week. Held upright, content stays
@@ -41,7 +49,7 @@ v3.5 has a new app ID and signing key, so it installs **as a second app** next t
 
 1. In the old app, open **Settings**. Guests: tap **Create account** first, or your data can't be moved.
 2. Go online, tap **Sync now** and wait for **Synced**.
-3. Install the latest version (v3.7) and sign in with the same account.
+3. Install the latest version (v3.8) and sign in with the same account.
 4. Check your data, then uninstall the old app. Add your home-screen widgets again.
 
 Attached files, Focus timer history, home layout and theme stay in the old app, so save any files you need first.
@@ -168,8 +176,8 @@ Windows installer ([Inno Setup 6](https://jrsoftware.org/isinfo.php), `winget in
 ```bash
 flutter build windows --release
 # ISCC.exe lives in %LOCALAPPDATA%/Programs/Inno Setup 6/
-ISCC.exe /DAppVersion=3.7.0 windows/installer/uomper.iss
-# → build/installer/UOMPer-v3.7-windows-setup.exe
+ISCC.exe /DAppVersion=3.8.0 windows/installer/uomper.iss
+# → build/installer/UOMPer-v3.8-windows-setup.exe
 ```
 
 ## 🛠 Tech stack

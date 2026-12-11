@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:isar_community/isar.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/module_resource.dart';
 import '../services/isar_service.dart';
@@ -34,6 +33,13 @@ class ResourceProvider extends ChangeNotifier {
   ResourceProvider(this.isarService, [this._syncService]) {
     loadResources();
     _loadStructure();
+  }
+
+  /// Re-reads everything, e.g. after another account signed in on this device.
+  Future<void> reload() async {
+    _sections = {};
+    await _loadStructure();
+    await loadResources();
   }
 
   // --- Getters ---
@@ -204,7 +210,7 @@ class ResourceProvider extends ChangeNotifier {
   static String _safe(String name) => name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
 
   Future<Directory> _dirFor(String moduleName, String category) async {
-    final appDir = await getApplicationDocumentsDirectory();
+    final appDir = await appDataDir();
     final dir = Directory('${appDir.path}${Platform.pathSeparator}resources${Platform.pathSeparator}'
         '${_safe(moduleName)}${Platform.pathSeparator}${_safe(category)}');
     if (!await dir.exists()) await dir.create(recursive: true);

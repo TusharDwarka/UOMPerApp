@@ -23,6 +23,11 @@ subprojects {
                 android.namespace = "com.${project.name.replace("-", "_").replace(":", ".")}"
             }
             
+            // Older plugins (file_picker 8) pin compileSdk 34; AndroidX now needs 36+.
+            if ((android.compileSdkVersion?.removePrefix("android-")?.toIntOrNull() ?: 0) < 36) {
+                android.compileSdkVersion(36)
+            }
+
             android.compileOptions {
                 sourceCompatibility = JavaVersion.VERSION_17
                 targetCompatibility = JavaVersion.VERSION_17

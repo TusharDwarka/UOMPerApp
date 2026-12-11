@@ -172,6 +172,9 @@ class _SignedInGateState extends State<SignedInGate> with WidgetsBindingObserver
     if (wiped) {
       await timetable.loadSetupState();
       await records.load();
+      // These providers loaded the previous account's files/history at startup.
+      await resources.reload();
+      if (mounted) await context.read<FocusProvider>().load();
       timetable.watchPreset(); // stop following the previous account's preset
     }
 

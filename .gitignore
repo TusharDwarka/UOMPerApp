@@ -55,3 +55,6 @@ app.*.map.json
 # Scratch renders and crash dumps
 tools/_website/
 *.stackdump
+
+# Gradle reports written under android/build
+/android/build/

@@ -6,12 +6,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:isar_community/isar.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/academic_task.dart';
 import '../models/attendance_record.dart';
 import '../models/class_session.dart';
+import '../models/module_resource.dart';
 import '../models/note.dart';
 import '../providers/record_provider.dart';
 import '../providers/timetable_provider.dart';
@@ -207,27 +207,108 @@ class SyncService {
       // Never lose data silently: keep a full copy of the previous account's
       // local data before clearing it (see [previousAccountBackups]).
       await _backupLocalData(owner);
+      // Files and other device-only data never reach the cloud: set them
+      // aside for [owner] (restored when they sign in here again) so the next
+      // account doesn't see them. If that fails, stop: never wipe unsaved data.
+      await _stashLocalOnly(owner);
       await isar.writeTxn(() async {
         await isar.classSessions.clear();
         await isar.academicTasks.clear();
         await isar.notes.clear();
         await isar.attendanceRecords.clear();
+        await isar.moduleResources.clear();
       });
-      for (final k in const [
+      for (final k in [
         'courseName', 'hasCompletedSetup', 'semesterStartMs', 'semesterEndMs',
-        'isSwapped', 'resource_sections', 'custom_folders', _settingsUpdatedKey,
+        'isSwapped', 'resource_sections', 'custom_folders', 'hidden_folders', _settingsUpdatedKey,
+        'study_year', 'semester', 'reminder_minutes', 'clear_done_days',
         ...RecordProvider.prefsKeys, ...TimetableProvider.presetPrefsKeys,
+        ..._localOnlyKeys(prefs),
       ]) {
         await prefs.remove(k);
       }
       wiped = true;
     }
+    if (owner != newUid && await _restoreLocalOnly(newUid)) wiped = true;
     await prefs.setString(_ownerKey, newUid);
     return wiped;
   }
 
+  /// Per-account prefs that stay on the device (not synced).
+  static List<String> _localOnlyKeys(SharedPreferences prefs) => [
+        for (final k in prefs.getKeys())
+          if (const ['focus_log', 'focus_task_minutes', 'student_portal_url', 'no_class_date'].contains(k) || k.startsWith('group_remind_')) k,
+      ];
+
+  Future<File> _stashFile(String uid) async => File('${(await appDataDir()).path}${Platform.pathSeparator}'
+      'account_data${Platform.pathSeparator}$uid.json');
+
+  /// Writes [uid]'s file list (the files themselves stay where they are, in
+  /// app storage) and device-only prefs to `account_data/<uid>.json`.
+  Future<void> _stashLocalOnly(String uid) async {
+    final isar = await _isarService.db;
+    final prefs = await SharedPreferences.getInstance();
+    final file = await _stashFile(uid);
+    await file.parent.create(recursive: true);
+    final resources = await isar.moduleResources.where().findAll();
+    // Signed in and out more than once: keep what an earlier stash held.
+    final earlier = await file.exists() ? jsonDecode(await file.readAsString()) as Map<String, dynamic> : null;
+    await file.writeAsString(jsonEncode({
+      'resources': [
+        ...?(earlier?['resources'] as List?),
+        for (final r in resources)
+          {
+            'fileName': r.fileName,
+            'moduleName': r.moduleName,
+            'category': r.category,
+            'filePath': r.filePath,
+            'addedAt': r.addedAt.toIso8601String(),
+            'sourceApp': r.sourceApp,
+            'fileSizeBytes': r.fileSizeBytes,
+          },
+      ],
+      'prefs': {...?(earlier?['prefs'] as Map?), for (final k in _localOnlyKeys(prefs)) k: prefs.get(k)},
+    }));
+  }
+
+  /// Brings back what [_stashLocalOnly] set aside for [uid]. True if it did.
+  Future<bool> _restoreLocalOnly(String uid) async {
+    try {
+      final file = await _stashFile(uid);
+      if (!await file.exists()) return false;
+      final data = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      final isar = await _isarService.db;
+      await isar.writeTxn(() => isar.moduleResources.putAll([
+            for (final m in (data['resources'] as List).cast<Map<String, dynamic>>())
+              ModuleResource(
+                fileName: m['fileName'] ?? '',
+                moduleName: m['moduleName'] ?? 'Unsorted',
+                category: m['category'] ?? 'General',
+                filePath: m['filePath'] ?? '',
+                addedAt: DateTime.tryParse(m['addedAt'] ?? '') ?? DateTime.now(),
+                sourceApp: m['sourceApp'],
+                fileSizeBytes: m['fileSizeBytes'] ?? 0,
+              ),
+          ]));
+      final prefs = await SharedPreferences.getInstance();
+      for (final e in (data['prefs'] as Map<String, dynamic>).entries) {
+        final v = e.value;
+        if (v is String) await prefs.setString(e.key, v);
+        if (v is int) await prefs.setInt(e.key, v);
+        if (v is bool) await prefs.setBool(e.key, v);
+        if (v is List) await prefs.setStringList(e.key, v.cast<String>());
+      }
+      // Kept, renamed, rather than deleted: a spare copy costs nothing.
+      await file.rename('${file.path}.restored_${DateTime.now().millisecondsSinceEpoch}');
+      return true;
+    } catch (e) {
+      debugPrint('Restoring this account\'s files failed: $e');
+      return false;
+    }
+  }
+
   /// Writes everything stored locally for [ownerUid] to
-  /// `<documents>/account_backups/<uid>_<time>.json`.
+  /// `<app data>/account_backups/<uid>_<time>.json`.
   Future<File?> _backupLocalData(String ownerUid) async {
     try {
       final isar = await _isarService.db;
@@ -247,7 +328,7 @@ class SyncService {
             if (prefs.get(k) != null) k: prefs.get(k),
         },
       };
-      final dir = Directory('${(await getApplicationDocumentsDirectory()).path}${Platform.pathSeparator}account_backups');
+      final dir = Directory('${(await appDataDir()).path}${Platform.pathSeparator}account_backups');
       await dir.create(recursive: true);
       final file = File('${dir.path}${Platform.pathSeparator}${ownerUid}_${DateTime.now().millisecondsSinceEpoch}.json');
       await file.writeAsString(jsonEncode(data));

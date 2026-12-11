@@ -86,9 +86,10 @@ class FocusProvider extends ChangeNotifier {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('focus_log');
-    if (raw != null) _log = Map<String, int>.from(jsonDecode(raw));
+    // Reset when absent: load() also runs after another account signed in.
+    _log = raw == null ? {} : Map<String, int>.from(jsonDecode(raw));
     final rawTasks = prefs.getString('focus_task_minutes');
-    if (rawTasks != null) _taskMinutes = Map<String, int>.from(jsonDecode(rawTasks));
+    _taskMinutes = rawTasks == null ? {} : Map<String, int>.from(jsonDecode(rawTasks));
     focusMinutes = prefs.getInt('focus_len') ?? 25;
     breakMinutes = prefs.getInt('focus_break') ?? 5;
     longBreakMinutes = prefs.getInt('focus_long_break') ?? 15;

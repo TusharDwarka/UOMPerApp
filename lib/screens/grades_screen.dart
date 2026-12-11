@@ -1155,11 +1155,15 @@ class _CpaCalculatorState extends State<CpaCalculator> {
           ],
         ),
         const SizedBox(height: 6),
-        SwitchListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-          title: Text('Cap passed resits at 40', style: TextStyle(fontWeight: FontWeight.w600, color: p.textPrimary)),
-          value: records.capResit,
-          onChanged: records.setCapResit,
+        // Own Material: in the desktop pane a coloured card would hide the tap ripple.
+        Material(
+          type: MaterialType.transparency,
+          child: SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            title: Text('Cap passed resits at 40', style: TextStyle(fontWeight: FontWeight.w600, color: p.textPrimary)),
+            value: records.capResit,
+            onChanged: records.setCapResit,
+          ),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),

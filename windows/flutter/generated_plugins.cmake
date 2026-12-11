@@ -3,15 +3,15 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
-  cloud_firestore
   file_selector_windows
+  firebase_core
+  cloud_firestore
   firebase_app_check
   firebase_auth
-  firebase_core
   isar_community_flutter_libs
   printing
-  share_plus
   url_launcher_windows
+  share_plus
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
