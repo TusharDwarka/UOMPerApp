@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 import '../models/class_session.dart';
 import '../providers/timetable_provider.dart';
+import '../services/auth_service.dart';
 import '../services/ai_service.dart';
 import 'presets_screen.dart';
 import '../widgets/add_edit_class_sheet.dart';
@@ -290,7 +291,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
       debugPrint('Saving the timetable failed: $e\n$stackTrace');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error saving: $e', style: const TextStyle(color: Colors.white)), backgroundColor: Colors.red),
+          SnackBar(content: Text('Not saved. ${AuthService.friendlyError(e)}', style: const TextStyle(color: Colors.white)), backgroundColor: Colors.red),
         );
       }
     } finally {

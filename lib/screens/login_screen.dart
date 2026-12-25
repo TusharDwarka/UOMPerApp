@@ -186,6 +186,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             autofill: [_isLogin ? AutofillHints.password : AutofillHints.newPassword],
                             onSubmitted: _isLogin ? (_) => _submit() : null,
                             suffix: IconButton(
+                              tooltip: _obscurePassword ? 'Show password' : 'Hide password',
                               icon: Icon(_obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20),
                               onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                             ),

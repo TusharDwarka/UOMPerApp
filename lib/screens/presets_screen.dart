@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/timetable_provider.dart';
+import '../services/auth_service.dart';
 import '../services/preset_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
@@ -112,7 +113,7 @@ class PresetAdminScreen extends StatelessWidget {
       await work().timeout(const Duration(seconds: 15));
       messenger.showSnackBar(SnackBar(content: Text(done)));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Failed: $e')));
+      messenger.showSnackBar(SnackBar(content: Text(AuthService.friendlyError(e))));
     }
   }
 

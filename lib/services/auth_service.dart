@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 
 /// Thin wrapper over Firebase Authentication.
@@ -71,6 +73,17 @@ class AuthService {
           return e.message ?? 'Authentication failed';
       }
     }
+    if (e is FirebaseException) {
+      return switch (e.code) {
+        'permission-denied' => "You don't have permission to do that",
+        'not-found' => 'That no longer exists',
+        'unavailable' || 'deadline-exceeded' => 'No internet connection',
+        'resource-exhausted' => 'Too many requests. Try again later.',
+        _ => 'Something went wrong. Please try again.',
+      };
+    }
+    if (e is TimeoutException) return 'No internet connection';
+    if (e is StateError) return e.message; // our own wording, e.g. "Sign in first"
     return 'Something went wrong. Please try again.';
   }
 }

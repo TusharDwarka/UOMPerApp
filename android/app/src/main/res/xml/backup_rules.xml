@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older; see data_extraction_rules.xml. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="com.google.firebase.auth.api.Store.W0RFRkFVTFRd+MToyMDI3NDg1MTk3MDA6YW5kcm9pZDpjNDgwNWU4MDM1YzAyZmViMWI4ZTAx.xml" />
+    <exclude domain="sharedpref" path="com.google.firebase.auth.api.crypto.W0RFRkFVTFRd+MToyMDI3NDg1MTk3MDA6YW5kcm9pZDpjNDgwNWU4MDM1YzAyZmViMWI4ZTAx.xml" />
+</full-backup-content>

@@ -562,7 +562,7 @@ class _SettingsTabState extends State<SettingsTab> {
                     subtitle: Text(_portalUrl ?? 'Tap to add your portal link'),
                     trailing: _portalUrl == null
                         ? const Icon(Icons.add_link_rounded)
-                        : IconButton(icon: const Icon(Icons.edit_outlined, size: 18), onPressed: _editPortal),
+                        : IconButton(tooltip: 'Edit link', icon: const Icon(Icons.edit_outlined, size: 18), onPressed: _editPortal),
                     onTap: _portalUrl == null
                         ? _editPortal
                         : () => MeetingLinks.open(context, _portalUrl!),

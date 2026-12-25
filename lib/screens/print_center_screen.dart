@@ -132,7 +132,7 @@ class _PrintCenterScreenState extends State<PrintCenterScreen> {
       final (bytes, name) = await _build();
       await action(bytes, name);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not create the PDF: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not create the PDF. Is the storage full?')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -464,12 +464,12 @@ class _PrintCenterScreenState extends State<PrintCenterScreen> {
 
   Widget _stepper(Palette p, int value, int min, int max, ValueChanged<int> onChanged, {required String unit}) {
     return Row(children: [
-      CircleIconButton(icon: Icons.remove_rounded, onPressed: value > min ? () => onChanged(value - 1) : null),
+      CircleIconButton(icon: Icons.remove_rounded, tooltip: 'Less', onPressed: value > min ? () => onChanged(value - 1) : null),
       Expanded(
         child: Text('$value $unit', textAlign: TextAlign.center,
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.w300, color: p.textPrimary)),
       ),
-      CircleIconButton(icon: Icons.add_rounded, onPressed: value < max ? () => onChanged(value + 1) : null),
+      CircleIconButton(icon: Icons.add_rounded, tooltip: 'More', onPressed: value < max ? () => onChanged(value + 1) : null),
     ]);
   }
 
@@ -478,11 +478,11 @@ class _PrintCenterScreenState extends State<PrintCenterScreen> {
       radius: 40,
       padding: const EdgeInsets.all(4),
       child: Row(children: [
-        IconButton(icon: const Icon(Icons.chevron_left_rounded), onPressed: prev),
+        IconButton(tooltip: 'Previous', icon: const Icon(Icons.chevron_left_rounded), onPressed: prev),
         Expanded(
           child: Text(label, textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700, color: p.textPrimary)),
         ),
-        IconButton(icon: const Icon(Icons.chevron_right_rounded), onPressed: next),
+        IconButton(tooltip: 'Next', icon: const Icon(Icons.chevron_right_rounded), onPressed: next),
       ]),
     );
   }

@@ -47,16 +47,22 @@ class NotificationService {
         onDidReceiveNotificationResponse: (details) {},
       );
       _isInitialized = true;
-      // Android 13+ needs the runtime permission. It used to be asked only
-      // in onboarding/Settings, so a second device that skipped onboarding
-      // never showed any reminder. No dialog if already decided.
-      if (await areRemindersEnabled()) {
-        await _notificationsPlugin
-            .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-            ?.requestNotificationsPermission();
-      }
     } catch (e) {
       debugPrint('Notification init failed: $e');
+    }
+  }
+
+  /// Android 13+ needs the runtime permission. Asked on Home as well as in
+  /// onboarding, because a second device skips onboarding and would never
+  /// show a reminder. No dialog if already decided.
+  Future<void> askPermissionIfNeeded() async {
+    if (!_isInitialized || !await areRemindersEnabled()) return;
+    try {
+      await _notificationsPlugin
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.requestNotificationsPermission();
+    } catch (e) {
+      debugPrint('Notification permission failed: $e');
     }
   }
 

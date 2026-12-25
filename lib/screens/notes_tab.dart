@@ -495,7 +495,8 @@ class _NoteEditorSheetState extends State<NoteEditorSheet> {
   bool _preview = false;
   final _contentFocus = FocusNode();
 
-  // Embedded autosave.
+  // Autosave: on phones too, where swiping the sheet away used to throw the
+  // text away.
   late final NoteProvider _provider;
   Note? _note;
   Timer? _debounce;
@@ -515,12 +516,12 @@ class _NoteEditorSheetState extends State<NoteEditorSheet> {
     _pinned = widget.note?.isPinned ?? false;
     _selectedColorIndex = widget.note != null ? widget.note!.colorIndex % widget.colors.length : Random().nextInt(widget.colors.length);
     _contentFocus.addListener(() => setState(() {}));
-    if (widget.embedded) {
-      for (final c in [_titleController, _contentController, _subjectController]) {
-        c.addListener(_changed);
-      }
-      if (_isNew) WidgetsBinding.instance.addPostFrameCallback((_) => _titleFocus.requestFocus());
+    // Only opening a note or moving the cursor is not a change.
+    _lastSnapshot = _snapshot;
+    for (final c in [_titleController, _contentController, _subjectController]) {
+      c.addListener(_changed);
     }
+    if (widget.embedded && _isNew) WidgetsBinding.instance.addPostFrameCallback((_) => _titleFocus.requestFocus());
   }
 
   final _titleFocus = FocusNode();
@@ -529,16 +530,16 @@ class _NoteEditorSheetState extends State<NoteEditorSheet> {
   String get _snapshot =>
       '${_titleController.text}\u0000${_contentController.text}\u0000${_subjectController.text}\u0000$_selectedColorIndex\u0000$_pinned';
 
-  /// Something changed in the embedded editor: save shortly after typing stops.
+  /// Something changed: save shortly after typing stops.
   void _changed() {
-    if (!widget.embedded || _snapshot == _lastSnapshot) return;
+    if (_snapshot == _lastSnapshot) return;
     _dirty = true;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 600), _persist);
     if (_saved && mounted) setState(() => _saved = false);
   }
 
-  /// Writes the note without closing anything (embedded mode).
+  /// Writes the note without closing anything.
   void _persist() {
     _debounce?.cancel();
     if (!_dirty) return;
@@ -568,7 +569,7 @@ class _NoteEditorSheetState extends State<NoteEditorSheet> {
 
   @override
   void dispose() {
-    if (widget.embedded) _persist(); // switching notes keeps what was typed
+    _persist(); // switching notes or closing keeps what was typed
     _debounce?.cancel();
     _titleFocus.dispose();
     _titleController.dispose();
@@ -748,38 +749,22 @@ class _NoteEditorSheetState extends State<NoteEditorSheet> {
         icon: Icon(icon, color: onTap == null ? Colors.black26 : Colors.black87),
       );
 
-  Future<void> _save() async {
-    final title = _titleController.text.trim();
-    final content = _contentController.text.trim();
-    if (title.isEmpty && content.isEmpty) {
-      Navigator.pop(context);
-      return;
-    }
-    final provider = context.read<NoteProvider>();
-    final note = widget.note ?? Note(timestamp: DateTime.now());
-    note
-      ..title = title.isEmpty ? content.split('\n').first : title
-      ..content = content
-      ..subject = _subjectController.text.trim().isEmpty ? 'General' : _subjectController.text.trim()
-      ..colorIndex = _selectedColorIndex
-      ..isPinned = _pinned
-      ..timestamp = DateTime.now();
+  void _save() {
+    _persist();
     Navigator.pop(context);
-    await provider.updateNote(note);
   }
 
   Future<void> _delete() async {
     final provider = context.read<NoteProvider>();
     final messenger = ScaffoldMessenger.of(context);
-    if (widget.embedded) {
-      _debounce?.cancel();
-      _dirty = false;
-      await _writes;
-      widget.onDeleted?.call();
-    } else {
-      Navigator.pop(context);
-    }
-    final removed = await provider.deleteNote((_note ?? widget.note)!.id);
+    final note = (_note ?? widget.note)!;
+    _debounce?.cancel();
+    _dirty = false; // or closing would save it again
+    final writes = _writes;
+    if (!widget.embedded) Navigator.pop(context);
+    await writes;
+    if (widget.embedded) widget.onDeleted?.call();
+    final removed = await provider.deleteNote(note.id);
     if (removed == null) return;
     messenger.showSnackBar(SnackBar(
       content: const Text('Note deleted'),
@@ -821,7 +806,7 @@ class _NoteEditorSheetState extends State<NoteEditorSheet> {
                   ),
                 )
               else
-                IconButton(icon: const Icon(Icons.close_rounded, color: Colors.black87), onPressed: () => Navigator.pop(context)),
+                IconButton(tooltip: 'Close', icon: const Icon(Icons.close_rounded, color: Colors.black87), onPressed: () => Navigator.pop(context)),
               const Spacer(),
               IconButton(
                 tooltip: 'Outline & find',
@@ -1055,13 +1040,16 @@ class NoteBody extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onToggle == null ? null : () => onToggle!(i),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(0, 0, 8, 4),
-                  child: Icon(done ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
-                      size: fontSize + 6, color: done ? Colors.black87 : Colors.black45),
+              Semantics(
+                checked: done,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onToggle == null ? null : () => onToggle!(i),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 0, 8, 4),
+                    child: Icon(done ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+                        size: fontSize + 6, color: done ? Colors.black87 : Colors.black45),
+                  ),
                 ),
               ),
               Expanded(

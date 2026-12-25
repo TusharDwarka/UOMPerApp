@@ -218,7 +218,8 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: p.surfaceAlt,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+        // Not an outline border: its label floats on the edge, half outside the field.
+        border: UnderlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       ),
       switchTheme: SwitchThemeData(

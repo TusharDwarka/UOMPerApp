@@ -9,6 +9,7 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../providers/resource_provider.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/desktop_shell.dart';
 import '../widgets/folder_picker.dart';
@@ -119,6 +120,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final saved = prefs.getStringList(_navOrderKey) ?? migrateNavOrderV1(prefs.getStringList('nav_order'));
       if (mounted) setState(() => _navOrder = navOrderFrom(saved));
     });
+    NotificationService().askPermissionIfNeeded();
     if (_isMobile) {
       _intentDataStreamSubscription = ReceiveSharingIntent.instance.getMediaStream().listen((value) {
         if (value.isNotEmpty) _handleSharedFiles(value);

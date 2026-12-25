@@ -11,6 +11,7 @@ import '../models/class_session.dart';
 import '../models/group_models.dart';
 import '../providers/focus_provider.dart';
 import '../providers/timetable_provider.dart';
+import '../services/auth_service.dart';
 import '../services/group_service.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
@@ -47,6 +48,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   int _tab = 0;
   final _msgController = TextEditingController();
   final _outer = ScrollController();
+  double _beforeChat = 0;
   bool _announce = false;
   String? _error;
 
@@ -81,7 +83,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     super.initState();
     _group = widget.initial;
     void onErr(Object e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = AuthService.friendlyError(e));
     }
 
     _service.blocked.addListener(_blockedChanged);
@@ -229,7 +231,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       owner ? await _service.deleteGroup(_gid) : await _service.leave(_gid);
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AuthService.friendlyError(e))));
     }
   }
 
@@ -280,7 +282,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     } catch (e) {
       if (!mounted) return;
       if (_msgController.text.isEmpty) _msgController.text = text; // don't lose what they typed
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not sent: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not sent. ${AuthService.friendlyError(e)}')));
     }
   }
 
@@ -360,16 +362,18 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                           labelOf: (i) => const ['Timetable', 'Events', 'Chat', 'Members', 'Ranking'][i],
                           countOf: (i) => i == 1 ? _events.where((e) => !e.start.isBefore(dateOnly(DateTime.now()))).length : (i == 3 ? _members.length : null),
                           onChanged: (i) {
+                            final was = _tab;
                             setState(() => _tab = i);
-                            // Chat needs the full height for the message box.
-                            if (i == 2) {
-                              WidgetsBinding.instance.addPostFrameCallback((_) {
-                                if (_outer.hasClients) {
-                                  _outer.animateTo(_outer.position.maxScrollExtent,
-                                      duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic);
-                                }
-                              });
-                            }
+                            if (was == i || (was != 2 && i != 2) || !_outer.hasClients) return;
+                            // Chat needs the full height for the message box;
+                            // leaving it puts the header back where it was.
+                            if (i == 2) _beforeChat = _outer.offset;
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (_outer.hasClients) {
+                                _outer.animateTo(i == 2 ? _outer.position.maxScrollExtent : _beforeChat,
+                                    duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic);
+                              }
+                            });
                           },
                         ),
                       ),
@@ -521,6 +525,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                       ),
                       if (s.meetingLink != null)
                         IconButton(
+                          tooltip: MeetingLinks.label(s.meetingLink!),
                           icon: Icon(Icons.videocam_rounded, color: MeetingLinks.color(s.meetingLink!)),
                           onPressed: () => MeetingLinks.open(context, s.meetingLink!),
                         ),
@@ -548,7 +553,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         await _service.saveSession(_gid, result);
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not saved: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not saved. ${AuthService.friendlyError(e)}')));
     }
   }
 
@@ -893,7 +898,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         await _service.saveEvent(_gid, result);
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not saved: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not saved. ${AuthService.friendlyError(e)}')));
     }
   }
 
@@ -989,7 +994,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              CircleIconButton(icon: Icons.send_rounded, filled: true, onPressed: _send),
+              CircleIconButton(icon: Icons.send_rounded, tooltip: 'Send', filled: true, onPressed: _send),
             ],
           ),
         ),
@@ -1003,7 +1008,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       await work();
       if (done != null && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AuthService.friendlyError(e))));
     }
   }
 
@@ -1157,7 +1162,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         }
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AuthService.friendlyError(e))));
     }
   }
 
@@ -1304,6 +1309,7 @@ class _GroupSessionSheetState extends State<_GroupSessionSheet> {
       actions: [
         if (widget.existing != null)
           IconButton(
+            tooltip: 'Delete',
             icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
             onPressed: () => Navigator.pop(context, 'delete'),
           ),
@@ -1413,6 +1419,7 @@ class _GroupEventSheetState extends State<_GroupEventSheet> {
       actions: [
         if (widget.existing != null)
           IconButton(
+            tooltip: 'Delete',
             icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
             onPressed: () => Navigator.pop(context, 'delete'),
           ),

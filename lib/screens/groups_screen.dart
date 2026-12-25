@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../models/group_models.dart';
 import '../providers/timetable_provider.dart';
+import '../services/auth_service.dart';
 import '../services/group_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
@@ -110,11 +111,10 @@ class _GroupsScreenState extends State<GroupsScreen> {
       final g = await context.read<GroupService>().joinByCode(code);
       if (mounted) _open(g);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not join: ${_clean(e)}')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not join: ${AuthService.friendlyError(e)}')));
     }
   }
 
-  static String _clean(Object e) => e.toString().replaceFirst(RegExp(r'^.*?(Exception|Error): '), '');
 
   @override
   Widget build(BuildContext context) {
@@ -310,7 +310,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
                       await service.joinPublic(g);
                       if (mounted) _open(g);
                     } catch (e) {
-                      messenger.showSnackBar(SnackBar(content: Text('Could not join: ${_clean(e)}')));
+                      messenger.showSnackBar(SnackBar(content: Text('Could not join: ${AuthService.friendlyError(e)}')));
                     }
                   },
                 ),

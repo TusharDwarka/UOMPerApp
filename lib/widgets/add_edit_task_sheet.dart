@@ -274,7 +274,7 @@ class _AddEditTaskSheetState extends State<AddEditTaskSheet> {
                             await deleteTaskWithUndo(context, task, provider: provider, messenger: messenger);
                           },
                         ),
-                      IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
+                      IconButton(tooltip: 'Close', icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
                     ],
                   ),
                 ],
