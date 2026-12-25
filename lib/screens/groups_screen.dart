@@ -52,6 +52,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     final created = await showModalBottomSheet<(StudyGroup, String)>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (_) => const _CreateGroupSheet(),
     );

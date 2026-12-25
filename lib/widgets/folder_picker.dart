@@ -35,6 +35,7 @@ Future<(String, String)?> pickFolderAndSection(
   return showModalBottomSheet<(String, String)>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     backgroundColor: Colors.transparent,
     builder: (_) => _FolderSheet(
       title: title,

@@ -25,6 +25,8 @@ Grab the latest build from the [**website**](https://uomper.pages.dev/#download)
 - **Settings from two devices merge.** Grades, home layout, focus and course settings sync separately, so changing one on
   the PC no longer undoes another from the phone.
 - **Delete your account** from *Settings → Delete account*: login, synced data, group messages and the data on your devices.
+- **Buttons stay reachable while typing.** With the keyboard open, a note's Save button could slide under the phone's
+  status bar, where it couldn't be tapped.
 - **Safer study groups.** Report a message, person or group, block someone, and stricter server rules on who can read and
   change what.
 - **Notes save as you type on phones too.** Closing the sheet used to lose the text.

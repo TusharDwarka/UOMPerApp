@@ -46,6 +46,19 @@ void main() {
     expect(notes.saved, ['Exam tips|']);
   });
 
+  testWidgets('Save stays below the status bar while typing', (t) async {
+    t.view.padding = const FakeViewPadding(top: 96);
+    t.view.viewPadding = const FakeViewPadding(top: 96);
+    final notes = await open(t);
+    await t.enterText(find.byType(TextField).first, 'Exam tips');
+    t.view.viewInsets = const FakeViewPadding(bottom: 640);
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.text('Save')).dy, greaterThanOrEqualTo(48));
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    expect(notes.saved.last, 'Exam tips|');
+  });
+
   testWidgets('only looking at a note does not change it', (t) async {
     final notes = await open(t, note: Note(title: 'Old', content: 'text', timestamp: DateTime(2026)));
     await t.tap(find.byType(TextField).first);

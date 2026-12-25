@@ -680,6 +680,8 @@ Future<T?> showAppSheet<T>({
     return showModalBottomSheet<T>(
       context: context,
       isScrollControlled: isScrollControlled,
+      // Buttons under the status bar can be seen but not tapped.
+      useSafeArea: true,
       backgroundColor: backgroundColor,
       builder: builder,
     );
@@ -845,6 +847,7 @@ Future<T?> showChoiceSheet<T>(
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     backgroundColor: Colors.transparent,
     builder: (ctx) {
       final p = Palette.of(ctx);

@@ -46,6 +46,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
 
   // Step 4 — Parsed sessions
   List<Map<String, dynamic>> _parsedSessions = [];
+  bool _buildingByHand = false;
   List<bool> _sessionSelected = [];
 
   // Semester config
@@ -144,6 +145,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
       return;
     }
     setState(() {
+      _buildingByHand = true;
       _parsedSessions = [];
       _sessionSelected = [];
       _errorMessage = null;
@@ -181,6 +183,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
       if (!mounted) return;
 
       setState(() {
+        _buildingByHand = false;
         _parsedSessions = results;
         _sessionSelected = List.generate(results.length, (_) => true);
       });
@@ -712,7 +715,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
   // ==========================================
   Widget _buildStep4Confirm(Palette p) {
     final selectedCount = _sessionSelected.where((s) => s).length;
-    final manual = _parsedSessions.isEmpty;
+    final manual = _buildingByHand;
 
     // Group sessions by day for display
     final Map<String, List<int>> grouped = {};
@@ -768,7 +771,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
                 ),
                 for (final idx in grouped[day]!) _buildSessionCard(idx, p),
               ],
-              if (manual)
+              if (_parsedSessions.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 40),
                   child: Center(
