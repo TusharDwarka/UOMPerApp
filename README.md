@@ -1,24 +1,39 @@
-# UOM Personal Student App 🎓
+# UOMPer 🎓
 
 A companion app for University of Mauritius students — timetable, deadlines, grades, files, focus
 timer and study groups — on Android and Windows, synced through one account.
 
-🌐 **Website: [uomper.pages.dev](https://uomper.pages.dev)**
+🌐 **Website: [uomper.pages.dev](https://uomper.pages.dev)** · 🎬 **[Watch it working](https://uomper.pages.dev/#videos)**
 
 ## ⬇️ Download
 
 Grab the latest build from the [**website**](https://uomper.pages.dev/#download) or from [**Releases**](https://github.com/TusharDwarka/UOMPerApp/releases/latest):
 
-- **Android** (phones and tablets) — `UOMPer-v3.8-android.apk`. Open it on your phone and allow "install unknown apps" when asked.
+- **Android** (phones and tablets) — `UOMPer-v3.9-android.apk`. Open it on your phone and allow "install unknown apps" when asked.
   If Android offers to scan the app, that's Google Play Protect checking an app it hasn't seen: tap *Scan app* and
   install if it passes.
-- **Windows** — `UOMPer-v3.8-windows-setup.exe`. Run it: UOMPer installs like any app (no admin needed), shows up in
+- **Windows** — `UOMPer-v3.9-windows-setup.exe`. Run it: UOMPer installs like any app (no admin needed), shows up in
   the Start menu and Windows search, can add a desktop icon, and uninstalls from *Settings → Apps*. Newer setups update
   it in place. Windows SmartScreen may warn because the app isn't signed: *More info → Run anyway*.
   Used the zip before? Run the setup, then delete the old folder: your data is kept.
-  Prefer no installer? `UOMPer-v3.8-windows.zip` still works: unzip anywhere and run `uom_per_app.exe`.
+  Prefer no installer? `UOMPer-v3.9-windows.zip` still works: unzip anywhere and run `uom_per_app.exe`.
 
-### What's new in v3.8
+### What's new in v3.9
+
+- **Every account keeps its own data.** Switching accounts on one device can't mix, overwrite or upload someone else's
+  data any more, even when it happens offline or in the middle of a sync.
+- **Settings from two devices merge.** Grades, home layout, focus and course settings sync separately, so changing one on
+  the PC no longer undoes another from the phone.
+- **Delete your account** from *Settings → Delete account*: login, synced data, group messages and the data on your devices.
+- **Safer study groups.** Report a message, person or group, block someone, and stricter server rules on who can read and
+  change what.
+- **Notes save as you type on phones too.** Closing the sheet used to lose the text.
+- **Copying a group's timetable** is one step now: all classes or none, instead of one by one.
+- Errors are written in plain words, UOMPer asks for notifications only once you're signed in, and
+  [privacy](https://uomper.pages.dev/privacy), [terms](https://uomper.pages.dev/terms) and
+  [account deletion](https://uomper.pages.dev/delete-account) have their own pages.
+
+### What was new in v3.8
 
 - **Your files stay yours.** If someone else signs in to UOMPer on your phone, tablet or PC, they no longer see your
   Files folders, attached files, focus history or study-group reminders. Sign back in and they're all there again.
@@ -49,7 +64,7 @@ v3.5 has a new app ID and signing key, so it installs **as a second app** next t
 
 1. In the old app, open **Settings**. Guests: tap **Create account** first, or your data can't be moved.
 2. Go online, tap **Sync now** and wait for **Synced**.
-3. Install the latest version (v3.8) and sign in with the same account.
+3. Install the latest version (v3.9) and sign in with the same account.
 4. Check your data, then uninstall the old app. Add your home-screen widgets again.
 
 Attached files, Focus timer history, home layout and theme stay in the old app, so save any files you need first.
@@ -171,13 +186,29 @@ flutter test                # logic + layout/overflow tests
 Release APKs are signed with a private key that isn't in the repo. To build one, create your own keystore and an
 `android/key.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
 
+Play Store texts, forms and checklist: [`docs/play-store.md`](docs/play-store.md). The bundle for it is `flutter build appbundle --release`.
+
 Windows installer ([Inno Setup 6](https://jrsoftware.org/isinfo.php), `winget install JRSoftware.InnoSetup`):
 
 ```bash
 flutter build windows --release
 # ISCC.exe lives in %LOCALAPPDATA%/Programs/Inno Setup 6/
-ISCC.exe /DAppVersion=3.8.0 windows/installer/uomper.iss
-# → build/installer/UOMPer-v3.8-windows-setup.exe
+ISCC.exe /DAppVersion=3.9.0 windows/installer/uomper.iss
+# → build/installer/UOMPer-v3.9-windows-setup.exe
+```
+
+Security rules have their own tests, run against the local Firestore emulator (`tools/rules_test/`). To try the app
+without touching the real database, start the emulators and run
+`flutter run --dart-define=FIREBASE_EMULATOR=10.0.2.2` (debug builds only).
+
+### Ad videos
+
+The videos on the website are filmed from the real screens with demo data, so they can be redone after a change:
+
+```bash
+OUT=clips flutter test --no-pub tools/ad_footage_test.dart    # films the screens (needs ffmpeg)
+node tools/ad_videos.mjs clips ads <sound effects folder>     # builds five HyperFrames projects
+npx hyperframes render ads/overview -o overview.mp4           # once per video
 ```
 
 ## 🛠 Tech stack

@@ -220,8 +220,8 @@ class _DemoGroups extends FakeGroupService {
       ]);
   @override
   Stream<List<GroupEvent>> events(String gid) => Stream.value([
-        GroupEvent(id: 'e1', title: 'Statistics midterm', type: 'Exam', start: DateTime(_now.year, _now.month, _now.day + 6, 9), room: 'Main Hall'),
         GroupEvent(id: 'e2', title: 'Group revision', type: 'Meeting', start: DateTime(_now.year, _now.month, _now.day + 3, 14), room: 'Library'),
+        GroupEvent(id: 'e1', title: 'Statistics midterm', type: 'Exam', start: DateTime(_now.year, _now.month, _now.day + 6, 9), room: 'Main Hall'),
       ]);
   @override
   Stream<List<GroupMessage>> messages(String gid, {int limit = 150}) async* {
@@ -579,7 +579,7 @@ void main() {
   _clip('grades', page: AppPage.grades, (f, t, _) async {
     await f.hold(1.4);
     await f.tap(find.text('Data Structures').first, after: 1.2);
-    await f.swipe(const Offset(195, 640), -330, seconds: 1.0, after: 1.8);
+    await f.swipe(const Offset(195, 700), -560, seconds: 1.2, after: 2.6);
   });
 
   _clip('cpa', page: AppPage.grades, (f, t, _) async {
