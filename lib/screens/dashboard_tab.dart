@@ -219,18 +219,19 @@ class _DashboardTabState extends State<DashboardTab> {
     if (mounted) setState(() => _isNoClassToday = status);
   }
 
-  String get _firstName {
+  /// Null for guests and accounts without a name or an email.
+  String? get _firstName {
     User? u;
     try {
       u = FirebaseAuth.instance.currentUser;
     } catch (_) {
-      return 'there'; // Firebase not initialised (tests / offline start-up)
+      return null; // Firebase not initialised (tests / offline start-up)
     }
     final n = u?.displayName?.trim();
     if (n != null && n.isNotEmpty) return n.split(' ').first;
     final e = u?.email;
     if (e != null && e.contains('@')) return e.split('@').first;
-    return 'there';
+    return null;
   }
 
   Future<void> _declareDayOff(TimetableProvider timetable, List<ClassSession> todayClasses) async {
@@ -306,8 +307,9 @@ class _DashboardTabState extends State<DashboardTab> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(holiday ? 'Enjoy your break,' : (_firstName == 'there' ? 'Hi' : 'Welcome back,'), style: TextStyle(color: p.textSecondary, fontSize: 14)),
-                            Text(_firstName,
+                            if (_firstName != null)
+                              Text(holiday ? 'Enjoy your break,' : 'Welcome back,', style: TextStyle(color: p.textSecondary, fontSize: 14)),
+                            Text(_firstName ?? (holiday ? 'Enjoy your break' : _timeGreeting(DateTime.now())),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(color: p.textPrimary, fontSize: 18, fontWeight: FontWeight.w600)),
@@ -636,7 +638,7 @@ class _DashboardTabState extends State<DashboardTab> {
                           const SizedBox(width: 16),
                           Flexible(
                             child: Text(
-                              '${holiday ? 'Enjoy your break' : _timeGreeting(now)}, $_firstName.',
+                              '${[holiday ? 'Enjoy your break' : _timeGreeting(now), if (_firstName case final name?) name].join(', ')}.',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: desktopSerif.copyWith(

@@ -310,9 +310,8 @@ void main() {
         child: MaterialApp(theme: AppTheme.light(), home: HomeNavigation(goTo: (_) {}, child: const DashboardTab())),
       ));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.textContaining(', there.'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^(Good \w+|Up late)\.$')), findsOneWidget);
       expect(find.text('Add a deadline or task…'), findsOneWidget);
-      expect(find.text('Hi'), findsNothing); // phone header not shown
       await tester.pumpWidget(const SizedBox());
       focus.dispose();
     }, variant: windows);
@@ -338,7 +337,7 @@ void main() {
         child: MaterialApp(theme: AppTheme.light(), home: HomeNavigation(goTo: (_) {}, child: const DashboardTab())),
       ));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Hi'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^(Good \w+|Up late)$')), findsOneWidget);
       expect(find.text('Add a deadline or task…'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       focus.dispose();
