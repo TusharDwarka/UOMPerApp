@@ -306,7 +306,7 @@ class _DashboardTabState extends State<DashboardTab> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(holiday ? 'Enjoy your break,' : 'Welcome back,', style: TextStyle(color: p.textSecondary, fontSize: 14)),
+                            Text(holiday ? 'Enjoy your break,' : (_firstName == 'there' ? 'Hi' : 'Welcome back,'), style: TextStyle(color: p.textSecondary, fontSize: 14)),
                             Text(_firstName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -791,9 +791,9 @@ class _DashboardTabState extends State<DashboardTab> {
             children: [
               Text.rich(
                 TextSpan(children: [
-                  TextSpan(text: remaining == 0 ? 'All done\n' : 'Classes\n'),
+                  TextSpan(text: today.isEmpty ? 'No classes\n' : (remaining == 0 ? 'All done\n' : 'Classes\n')),
                   const TextSpan(text: 'today '),
-                  TextSpan(text: '(${today.length})', style: const TextStyle(fontSize: 14, letterSpacing: 0)),
+                  if (today.isNotEmpty) TextSpan(text: '(${today.length})', style: const TextStyle(fontSize: 14, letterSpacing: 0)),
                 ]),
                 style: TextStyle(fontSize: 32, height: 1.05, fontWeight: FontWeight.w300, letterSpacing: -1.2, color: p.textPrimary),
               ),

@@ -1114,7 +1114,7 @@ class _CpaCalculatorState extends State<CpaCalculator> {
         if (rows.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-            child: Text('Every module has a mark. Add one to plan ahead.', style: TextStyle(color: p.textSecondary)),
+            child: Text(records.records.isEmpty ? 'No modules yet. Add one to plan ahead.' : 'Every module has a mark. Add one to plan ahead.', style: TextStyle(color: p.textSecondary)),
           ),
         for (final (y, s) in periods) ...[
           // Period name, with the column headings over the inputs.

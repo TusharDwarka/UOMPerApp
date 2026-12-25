@@ -312,7 +312,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.textContaining(', there.'), findsOneWidget);
       expect(find.text('Add a deadline or task…'), findsOneWidget);
-      expect(find.text('Welcome back,'), findsNothing); // phone header not shown
+      expect(find.text('Hi'), findsNothing); // phone header not shown
       await tester.pumpWidget(const SizedBox());
       focus.dispose();
     }, variant: windows);
@@ -338,7 +338,7 @@ void main() {
         child: MaterialApp(theme: AppTheme.light(), home: HomeNavigation(goTo: (_) {}, child: const DashboardTab())),
       ));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Welcome back,'), findsOneWidget);
+      expect(find.text('Hi'), findsOneWidget);
       expect(find.text('Add a deadline or task…'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       focus.dispose();
