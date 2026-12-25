@@ -532,7 +532,7 @@ kbd {
 .doc h1 { font-size: clamp(34px, 5vw, 52px); }
 .doc h2 { font-size: 23px; margin: 44px 0 12px; }
 .doc p, .doc li { color: var(--muted); }
-.doc p + p { margin-top: 12px; }
+.doc p + p, .doc ul + p, .doc ol + p { margin-top: 12px; }
 .doc ul, .doc ol { margin: 12px 0 0; padding-left: 22px; }
 .doc li + li { margin-top: 8px; }
 .doc strong { color: var(--text); font-weight: 600; }
