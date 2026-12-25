@@ -606,7 +606,7 @@ class _ModuleSheetState extends State<_ModuleSheet> {
                       firstDate: DateTime(now.year - 3),
                       lastDate: DateTime(now.year + 3),
                     );
-                    if (d != null) setState(() => r.resitDate = d);
+                    if (d != null && context.mounted) setState(() => r.resitDate = d);
                   },
                   child: Row(children: [
                     Icon(Icons.event_rounded, size: 20, color: p.textSecondary),

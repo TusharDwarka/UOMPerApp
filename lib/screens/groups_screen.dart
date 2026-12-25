@@ -543,6 +543,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
           );
       if (mounted) Navigator.pop(context, result);
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _busy = false;
         _error = 'Could not create the group: $e';
@@ -560,13 +561,14 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(controller: _name, autofocus: true, textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Group name', hintText: 'DS Year 2 — Cohort A')),
+            TextField(controller: _name, autofocus: true, maxLength: 80, textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Group name', hintText: 'DS Year 2 — Cohort A', counterText: '')),
             const SizedBox(height: 10),
             TextField(controller: _programme, textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Programme', hintText: 'Data Science')),
             const SizedBox(height: 10),
-            TextField(controller: _desc, maxLines: 2, decoration: const InputDecoration(labelText: 'Description (optional)')),
+            TextField(controller: _desc, maxLines: 2, maxLength: 500,
+                decoration: const InputDecoration(labelText: 'Description (optional)', counterText: '')),
             const SizedBox(height: 14),
             Text('Year', style: TextStyle(fontWeight: FontWeight.w600, color: p.textSecondary)),
             const SizedBox(height: 8),

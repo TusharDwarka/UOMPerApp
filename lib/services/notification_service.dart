@@ -139,6 +139,20 @@ class NotificationService {
     await _notificationsPlugin.cancel(id: id);
   }
 
+  /// Drops every scheduled notification. Used when the account on this device
+  /// changes: the previous one's classes and deadlines are not the next one's.
+  Future<void> cancelAll() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefsScheduledIds);
+    await prefs.remove(_prefsTaskKeys);
+    if (!_isInitialized) return;
+    try {
+      await _notificationsPlugin.cancelAll();
+    } catch (e) {
+      debugPrint('cancelAll failed: $e');
+    }
+  }
+
   static int reminderIdFor(DateTime date, ClassSession session) {
     final key = '${DateFormat('yyyyMMdd').format(date)}|${session.startTime}|${session.subject}';
     return stableHash(key) % 2000000000;

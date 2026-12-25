@@ -248,7 +248,7 @@ class _ResitDialogState extends State<_ResitDialog> {
                 firstDate: DateTime(now.year - 1),
                 lastDate: DateTime(now.year + 2),
               );
-              if (d != null) setState(() => _date = d);
+              if (d != null && mounted) setState(() => _date = d);
             },
             child: Row(children: [
               Icon(Icons.event_rounded, color: p.textSecondary),

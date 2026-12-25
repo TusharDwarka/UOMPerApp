@@ -52,8 +52,7 @@ class AuthService {
   static String friendlyError(Object e) {
     if (e is FirebaseAuthException) {
       switch (e.code) {
-        case 'user-not-found':
-          return 'No account found with this email';
+        case 'user-not-found': // same answer: don't reveal who has an account
         case 'wrong-password':
         case 'invalid-credential':
           return 'Incorrect email or password';

@@ -37,7 +37,7 @@ class Note {
         'colorIndex': colorIndex,
         'timestamp': timestamp.toIso8601String(),
         'isPinned': isPinned,
-        'updatedAt': updatedAt?.toIso8601String(),
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
       };
 
   factory Note.fromJson(Map<String, dynamic> json) {

@@ -3,17 +3,20 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import 'firebase_options.dart';
+import 'services/account_service.dart';
 import 'services/activity_log.dart';
 import 'services/isar_service.dart';
 import 'services/sync_service.dart';
 import 'services/notification_service.dart';
 import 'services/group_service.dart';
+import 'services/widget_service.dart';
 import 'providers/timetable_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/note_provider.dart';
@@ -29,7 +32,7 @@ import 'widgets/ui.dart' show AppScrollBehavior;
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  await _activateAppCheck();
+  if (!await _useEmulators()) await _activateAppCheck();
 
   await NotificationService().init();
 
@@ -57,6 +60,17 @@ void main() async {
       child: const UOMPerApp(),
     ),
   );
+}
+
+/// Testing with throwaway accounts, never the live database:
+///   firebase emulators:start --only auth,firestore
+///   flutter run --dart-define=FIREBASE_EMULATOR=10.0.2.2
+Future<bool> _useEmulators() async {
+  const host = String.fromEnvironment('FIREBASE_EMULATOR');
+  if (!kDebugMode || host.isEmpty) return false;
+  FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
+  await FirebaseAuth.instance.useAuthEmulator(host, 9099);
+  return true;
 }
 
 /// App Check proves requests come from the genuine app. Phone builds only:
@@ -114,10 +128,13 @@ class SignedInGate extends StatefulWidget {
 
 class _SignedInGateState extends State<SignedInGate> with WidgetsBindingObserver {
   bool _ready = false;
-  late final SyncService _sync;
+  bool _failed = false;
   // Read up front: dispose() must not look up providers (the element is
   // already deactivated by then).
+  late final SyncService _sync;
   late final GroupService _groups;
+  late final TimetableProvider _timetable;
+  late final FocusProvider _focus;
   StreamSubscription<Set<String>>? _settingsSub;
 
   @override
@@ -125,6 +142,8 @@ class _SignedInGateState extends State<SignedInGate> with WidgetsBindingObserver
     super.initState();
     _sync = context.read<SyncService>();
     _groups = context.read<GroupService>();
+    _timetable = context.read<TimetableProvider>();
+    _focus = context.read<FocusProvider>();
     WidgetsBinding.instance.addObserver(this);
     _bootstrap();
   }
@@ -142,7 +161,17 @@ class _SignedInGateState extends State<SignedInGate> with WidgetsBindingObserver
     _settingsSub?.cancel();
     _sync.stopRealtime();
     _groups.stopAnnouncementWatcher();
+    _timetable.stopWatchingPreset();
+    if (FirebaseAuth.instance.currentUser == null) unawaited(_signedOut());
     super.dispose();
+  }
+
+  /// Nothing of this account may keep showing or ringing on the device. Its
+  /// data stays, and is all there again after signing back in.
+  Future<void> _signedOut() async {
+    if (_focus.phase != FocusPhase.idle) await _focus.stop();
+    await NotificationService().cancelAll();
+    await WidgetService.clear();
   }
 
   Future<void> _bootstrap() async {
@@ -157,37 +186,34 @@ class _SignedInGateState extends State<SignedInGate> with WidgetsBindingObserver
       await Future.delayed(const Duration(milliseconds: 20));
     }
 
+    Future<void> syncSettings() => _sync.syncSettings({
+          SyncService.timetableSection: (apply: timetable.applyCloudSettings, snapshot: timetable.settingsSnapshot),
+          SyncService.filesSection: (apply: resources.applyCloudSettings, snapshot: resources.settingsSnapshot),
+          SyncService.gradesSection: (apply: records.applyCloudSettings, snapshot: records.settingsSnapshot),
+        }, seed: timetable.hasCompletedSetup);
+
     // Settings edited on another device (course, semester dates, folder
     // sections) arrive through the realtime listener.
-    _settingsSub = _sync.changes.listen((cols) async {
-      if (!cols.contains('settings')) return;
-      final remote = await _sync.fetchSettingsIfNewer();
-      if (remote == null) return;
-      await timetable.applyCloudSettings(remote);
-      await resources.applyCloudSettings(remote);
-      await records.applyCloudSettings(remote);
+    _settingsSub = _sync.changes.listen((cols) {
+      if (cols.contains('settings')) unawaited(syncSettings());
+      if (cols.contains(SyncService.accountDeleted)) unawaited(_accountDeleted());
     });
 
-    final wiped = await _sync.prepareForUser(widget.user.uid);
-    if (wiped) {
-      await timetable.loadSetupState();
-      await records.load();
-      // These providers loaded the previous account's files/history at startup.
-      await resources.reload();
-      if (mounted) await context.read<FocusProvider>().load();
-      timetable.watchPreset(); // stop following the previous account's preset
-    }
-
-    Future<void> pullSettings() async {
-      final remote = await _sync.fetchSettingsIfNewer();
-      if (remote != null && remote['hasCompletedSetup'] == true) {
-        await timetable.applyCloudSettings(remote);
-        await resources.applyCloudSettings(remote);
-        await records.applyCloudSettings(remote);
-      } else if (timetable.hasCompletedSetup) {
-        // First sign-in from a device that already had data: seed the cloud.
-        await _sync.pushSettings({...timetable.settingsSnapshot(), ...resources.settingsSnapshot(), ...records.settingsSnapshot()});
-      }
+    try {
+      await _sync.prepareForUser(widget.user.uid, reload: () async {
+        await timetable.loadSetupState();
+        await records.load();
+        // These providers loaded the previous account's files/history at startup.
+        await resources.reload();
+        await _focus.load();
+      });
+    } catch (e) {
+      // E.g. the disk is full, so the previous account's data couldn't be set
+      // aside. Nothing was wiped: say so instead of hanging on the splash.
+      debugPrint('Could not switch accounts: $e');
+      unawaited(_settingsSub?.cancel());
+      if (mounted) setState(() => _failed = true);
+      return;
     }
 
     Future<void> fullSync() async {
@@ -205,12 +231,12 @@ class _SignedInGateState extends State<SignedInGate> with WidgetsBindingObserver
       await timetable.loadSessions();
       await notes.loadNotes();
       if (mounted) setState(() => _ready = true);
-      unawaited(pullSettings().then((_) => fullSync()));
+      unawaited(syncSettings().then((_) => fullSync()));
     } else {
       // Fresh device (e.g. first launch on Windows): wait briefly for the
       // cloud so we can skip onboarding if the account is already set up.
       try {
-        await pullSettings().timeout(const Duration(seconds: 10));
+        await syncSettings().timeout(const Duration(seconds: 10));
         await fullSync().timeout(const Duration(seconds: 20));
         // The account already has classes in the cloud (e.g. a reinstall
         // where settings never synced): skip onboarding, because finishing
@@ -225,8 +251,30 @@ class _SignedInGateState extends State<SignedInGate> with WidgetsBindingObserver
     }
   }
 
+  /// The account was deleted on another device (or deleting it here was cut
+  /// short): remove it from this one too.
+  Future<void> _accountDeleted() async {
+    if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    try {
+      await finishDeletingAccount(_sync, widget.user);
+    } catch (e) {
+      debugPrint('Could not finish deleting the account: $e');
+      await _sync.forgetUser(widget.user.uid);
+      await FirebaseAuth.instance.signOut();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_failed) {
+      return _Splash(
+        message: 'Could not switch accounts on this device.\nNothing was lost. Free up some storage and try again.',
+        onRetry: () {
+          setState(() => _failed = false);
+          _bootstrap();
+        },
+      );
+    }
     if (!_ready) return const _Splash(message: 'Syncing your timetable…');
     final setupDone = context.select<TimetableProvider, bool>((t) => t.hasCompletedSetup);
     return setupDone ? const HomeScreen() : const OnboardingScreen();
@@ -235,7 +283,8 @@ class _SignedInGateState extends State<SignedInGate> with WidgetsBindingObserver
 
 class _Splash extends StatelessWidget {
   final String? message;
-  const _Splash({this.message});
+  final VoidCallback? onRetry;
+  const _Splash({this.message, this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -253,10 +302,16 @@ class _Splash extends StatelessWidget {
               child: Icon(Icons.school_rounded, color: p.onInk, size: 34),
             ),
             const SizedBox(height: 20),
-            SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: p.accent)),
+            if (onRetry == null)
+              SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: p.accent)),
             if (message != null) ...[
               const SizedBox(height: 14),
-              Text(message!, style: TextStyle(color: p.textSecondary)),
+              Text(message!, textAlign: TextAlign.center, style: TextStyle(color: p.textSecondary)),
+            ],
+            if (onRetry != null) ...[
+              const SizedBox(height: 20),
+              FilledButton(onPressed: onRetry, child: const Text('Try again')),
+              TextButton(onPressed: FirebaseAuth.instance.signOut, child: const Text('Sign out')),
             ],
           ],
         ),

@@ -97,6 +97,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
       final picked = await picker.pickImage(source: source, imageQuality: 85);
       if (picked != null) {
         final bytes = await picked.readAsBytes();
+        if (!mounted) return;
         setState(() {
           _selectedFileBytes = bytes;
           _selectedFileName = picked.name;
@@ -111,7 +112,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
         });
       }
     } catch (e) {
-      setState(() => _errorMessage = 'Failed to pick image: $e');
+      if (mounted) setState(() => _errorMessage = 'Failed to pick image: $e');
     }
   }
 
@@ -123,7 +124,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
         withData: true,
       );
 
-      if (result != null && result.files.single.bytes != null) {
+      if (mounted && result != null && result.files.single.bytes != null) {
         setState(() {
           _selectedFileBytes = result.files.single.bytes;
           _selectedFileName = result.files.single.name;
@@ -131,7 +132,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
         });
       }
     } catch (e) {
-      setState(() => _errorMessage = 'Failed to pick PDF: $e');
+      if (mounted) setState(() => _errorMessage = 'Failed to pick PDF: $e');
     }
   }
 
@@ -176,6 +177,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
       if (results.isEmpty) {
         throw Exception("We couldn't detect a valid timetable in this file. Please try another one.");
       }
+      if (!mounted) return;
 
       setState(() {
         _parsedSessions = results;
@@ -183,6 +185,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
       });
       _goToStep(3); // Confirm step
     } catch (e) {
+      if (!mounted) return;
       String msg = "Failed to process timetable. Please try again.";
       final eStr = e.toString().toLowerCase();
       
@@ -235,11 +238,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
   Future<void> _saveAndFinish() async {
     if (_isSaving) return;
     setState(() => _isSaving = true);
-    debugPrint("DEBUG: _saveAndFinish started");
     try {
       final provider = Provider.of<TimetableProvider>(context, listen: false);
       final courseName = _courseNameController.text.trim();
-      debugPrint("DEBUG: courseName = $courseName");
 
       // Build ClassSession list from selected parsed sessions
       final sessions = <ClassSession>[];
@@ -265,15 +266,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
         ));
       }
 
-      debugPrint("DEBUG: sessions built. Count = ${sessions.length}");
 
       // Save course name and semester dates
       await provider.setCourseName(courseName);
-      debugPrint("DEBUG: setCourseName completed");
       await provider.setSemesterDates(_semesterStart, _semesterEnd);
-      debugPrint("DEBUG: setSemesterDates completed");
       await provider.importAiSessions(sessions);
-      debugPrint("DEBUG: importAiSessions completed");
       // Setup is marked complete in _finishSetup: flipping it here made the
       // app jump to Home before the notification step could be shown.
 
@@ -290,7 +287,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
         _goToStep(4);
       }
     } catch (e, stackTrace) {
-      debugPrint("DEBUG: _saveAndFinish ERROR: $e\n$stackTrace");
+      debugPrint('Saving the timetable failed: $e\n$stackTrace');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error saving: $e', style: const TextStyle(color: Colors.white)), backgroundColor: Colors.red),
@@ -430,7 +427,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
       firstDate: DateTime(2020),
       lastDate: DateTime(2030),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() {
       _semesterStart = picked;
       _semesterStartController.text = _ymd(picked);
@@ -447,7 +444,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
       firstDate: _semesterStart,
       lastDate: DateTime.now().add(const Duration(days: 365 * 5)),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() {
       _semesterEnd = picked;
       _semesterEndController.text = _ymd(picked);
@@ -915,7 +912,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
       builder: (ctx) => AddEditClassSheet(initialData: initialData),
     );
 
-    if (result != null) {
+    if (result != null && mounted) {
       setState(() {
         if (index != null) {
           _parsedSessions[index] = result;

@@ -91,7 +91,7 @@ class _ModuleResourcesScreenState extends State<ModuleResourcesScreen> {
                     title: 'Delete "$section"?', message: 'Its files will be moved to General.', action: 'Delete section');
                 if (!ok || !mounted) return;
                 await context.read<ResourceProvider>().deleteSection(_folder, section);
-                setState(() => _section = ResourceProvider.fallbackSection);
+                if (mounted) setState(() => _section = ResourceProvider.fallbackSection);
               },
             ),
           ],

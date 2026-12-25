@@ -68,7 +68,7 @@ class _AddEditClassSheetState extends State<AddEditClassSheet> {
     FocusManager.instance.primaryFocus?.unfocus();
     final m = start ? _start : _end;
     final picked = await showScrollTimePicker(context: context, initialTime: TimeOfDay(hour: (m ~/ 60) % 24, minute: m % 60));
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() {
       final v = picked.hour * 60 + picked.minute;
       _allowConflict = false;

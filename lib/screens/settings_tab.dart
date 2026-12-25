@@ -4,16 +4,18 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../providers/theme_provider.dart';
 import '../providers/record_provider.dart';
 import '../providers/timetable_provider.dart';
+import '../services/account_service.dart';
 import '../services/auth_service.dart';
 import '../services/group_service.dart';
 import '../services/notification_service.dart';
 import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_info.dart';
+import '../utils/meeting_links.dart';
 import '../widgets/end_semester_dialog.dart';
 import '../widgets/ui.dart';
 import 'end_semester_celebration_screen.dart';
@@ -63,8 +65,9 @@ class _SettingsTabState extends State<SettingsTab> {
       }
     }
     await prefs.setBool('class_reminders_enabled', value);
+    if (!mounted) return;
     setState(() => _remindersEnabled = value);
-    if (mounted) await context.read<TimetableProvider>().rescheduleReminders();
+    await context.read<TimetableProvider>().rescheduleReminders();
   }
 
   Future<void> _editName() async {
@@ -136,14 +139,18 @@ class _SettingsTabState extends State<SettingsTab> {
       ),
     );
     if (url == null) return;
+    if (url.isNotEmpty && !MeetingLinks.isValid(url)) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("That doesn't look like a web address")));
+      return;
+    }
     final prefs = await SharedPreferences.getInstance();
-    final normalized = url.isEmpty ? null : (url.startsWith('http') ? url : 'https://$url');
+    final normalized = MeetingLinks.normalize(url);
     if (normalized == null) {
       await prefs.remove('student_portal_url');
     } else {
       await prefs.setString('student_portal_url', normalized);
     }
-    setState(() => _portalUrl = normalized);
+    if (mounted) setState(() => _portalUrl = normalized);
   }
 
   Future<void> _signOut() async {
@@ -160,6 +167,92 @@ class _SettingsTabState extends State<SettingsTab> {
     if (!ok || !mounted) return;
     context.read<SyncService>().stopRealtime();
     await AuthService().signOut();
+  }
+
+  Future<void> _deleteAccount() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final guest = user.isAnonymous;
+    final sync = context.read<SyncService>();
+    final groups = context.read<GroupService>();
+    // Kept: this screen is gone by the time the account is.
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final messenger = ScaffoldMessenger.of(context);
+
+    final List<String> owned;
+    try {
+      owned = await groups.ownedGroups();
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Connect to the internet to delete your account')));
+      return;
+    }
+    if (!mounted) return;
+    final password = await showControllerDialog<String>(
+      context,
+      builder: (ctx, controller) => AlertDialog(
+        title: const Text('Delete your account?', style: TextStyle(fontWeight: FontWeight.w700)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Your timetable, tasks, notes, grades, files saved in the app and group messages are deleted '
+                  'from this device, your other devices and the cloud. This cannot be undone.'),
+              if (owned.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text('${owned.length == 1 ? 'Your group' : 'Your groups'} ${owned.map((n) => '"$n"').join(', ')} '
+                    'will be deleted for everyone.', style: const TextStyle(fontWeight: FontWeight.w600)),
+              ],
+              if (!guest) ...[
+                const SizedBox(height: 16),
+                TextField(
+                  controller: controller,
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.password],
+                  decoration: const InputDecoration(labelText: 'Your password'),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, controller.text),
+            child: const Text('Delete account'),
+          ),
+        ],
+      ),
+    );
+    if (password == null || !mounted) return;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(children: [
+            SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.6)),
+            SizedBox(width: 18),
+            Expanded(child: Text('Deleting your account…')),
+          ]),
+        ),
+      ),
+    );
+    String message;
+    try {
+      await deleteAccount(sync, groups, password: password);
+      message = 'Your account was deleted';
+    } on FirebaseAuthException catch (e) {
+      message = AuthService.friendlyError(e);
+    } catch (e) {
+      debugPrint('Deleting the account failed: $e');
+      message = "Couldn't finish deleting. Check your internet and try again.";
+    }
+    navigator.popUntil((r) => r.isFirst);
+    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _group(Palette p, String title, List<Widget> children, {Color? titleColor}) {
@@ -316,8 +409,9 @@ class _SettingsTabState extends State<SettingsTab> {
                       onChanged: NotificationService().isSupported
                           ? (v) async {
                               await NotificationService().setWeeklySummaryEnabled(v);
+                              if (!context.mounted) return;
                               setState(() => _weeklySummary = v);
-                              if (v && context.mounted) await context.read<TimetableProvider>().loadSessions();
+                              if (v) await context.read<TimetableProvider>().loadSessions();
                             }
                           : null,
                     ),
@@ -460,7 +554,7 @@ class _SettingsTabState extends State<SettingsTab> {
                     title: const Text('University website', style: TextStyle(fontWeight: FontWeight.w600)),
                     subtitle: const Text('uom.ac.mu'),
                     trailing: const Icon(Icons.open_in_new_rounded, size: 18),
-                    onTap: () => launchUrl(Uri.parse('https://www.uom.ac.mu'), mode: LaunchMode.externalApplication),
+                    onTap: () => MeetingLinks.open(context, 'https://www.uom.ac.mu'),
                   ),
                   ListTile(
                     leading: _icon(Icons.badge_rounded, Colors.teal),
@@ -471,7 +565,7 @@ class _SettingsTabState extends State<SettingsTab> {
                         : IconButton(icon: const Icon(Icons.edit_outlined, size: 18), onPressed: _editPortal),
                     onTap: _portalUrl == null
                         ? _editPortal
-                        : () => launchUrl(Uri.parse(_portalUrl!), mode: LaunchMode.externalApplication),
+                        : () => MeetingLinks.open(context, _portalUrl!),
                   ),
                 ]),
 
@@ -481,6 +575,18 @@ class _SettingsTabState extends State<SettingsTab> {
                     title: const Text('Privacy', style: TextStyle(fontWeight: FontWeight.w600)),
                     subtitle: const Text('Your timetable, tasks and notes are private to your account. Only what you post in a group is shared with that group.',
                         style: TextStyle(fontSize: 12)),
+                  ),
+                  ListTile(
+                    leading: _icon(Icons.policy_outlined, Colors.green),
+                    title: const Text('Privacy policy', style: TextStyle(fontWeight: FontWeight.w600)),
+                    trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                    onTap: () => MeetingLinks.open(context, privacyUrl),
+                  ),
+                  ListTile(
+                    leading: _icon(Icons.description_outlined, Colors.green),
+                    title: const Text('Terms of use', style: TextStyle(fontWeight: FontWeight.w600)),
+                    trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                    onTap: () => MeetingLinks.open(context, termsUrl),
                   ),
                   if (user != null)
                     ListTile(
@@ -497,6 +603,12 @@ class _SettingsTabState extends State<SettingsTab> {
                     leading: _icon(Icons.logout_rounded, Colors.red),
                     title: const Text('Sign out', style: TextStyle(fontWeight: FontWeight.w600)),
                     onTap: _signOut,
+                  ),
+                  ListTile(
+                    leading: _icon(Icons.person_remove_rounded, Colors.red),
+                    title: const Text('Delete account', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.redAccent)),
+                    subtitle: const Text('Removes your data everywhere, for good', style: TextStyle(fontSize: 12)),
+                    onTap: _deleteAccount,
                   ),
                 ]),
 
@@ -525,7 +637,7 @@ class _SettingsTabState extends State<SettingsTab> {
                     ),
                   ]),
             ];
-            const header = ScreenHeader(title: 'Settings', eyebrow: 'UOMPer v3.7', padding: EdgeInsets.fromLTRB(0, 12, 0, 8));
+            const header = ScreenHeader(title: 'Settings', eyebrow: 'UOMPer v$appVersion', padding: EdgeInsets.fromLTRB(0, 12, 0, 8));
             return LayoutBuilder(builder: (context, c) {
               // PC: two columns of settings instead of one long scroll.
               if (wideDesktop(c)) {

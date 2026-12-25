@@ -56,9 +56,13 @@ class MeetingLinks {
   static Future<void> open(BuildContext context, String url) async {
     final uri = Uri.tryParse(normalize(url) ?? '');
     final messenger = ScaffoldMessenger.of(context);
-    if (uri == null || !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      messenger.showSnackBar(const SnackBar(content: Text('Could not open the meeting link')));
+    var ok = false;
+    try {
+      ok = uri != null && await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      debugPrint('Could not open $url: $e');
     }
+    if (!ok) messenger.showSnackBar(const SnackBar(content: Text('Could not open the link')));
   }
 }
 

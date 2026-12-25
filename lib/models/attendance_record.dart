@@ -27,7 +27,7 @@ class AttendanceRecord {
         'subjectName': subjectName,
         'date': date.toIso8601String(),
         'isPresent': isPresent,
-        'updatedAt': updatedAt?.toIso8601String(),
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
       };
 
   factory AttendanceRecord.fromJson(Map<String, dynamic> json) {

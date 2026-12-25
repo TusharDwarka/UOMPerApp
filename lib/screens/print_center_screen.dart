@@ -260,7 +260,7 @@ class _PrintCenterScreenState extends State<PrintCenterScreen> {
                 lastDate: DateTime(2035),
                 initialDateRange: _custom ?? _dates(tp),
               );
-              if (picked == null) return;
+              if (picked == null || !mounted) return;
               _custom = picked;
             }
             setState(() => _range = v);

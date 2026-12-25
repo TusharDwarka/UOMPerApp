@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_info.dart';
+import '../utils/meeting_links.dart';
 import '../widgets/ui.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -84,13 +86,21 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     try {
       await _authService.sendPasswordReset(email);
-      setState(() {
-        _error = null;
-        _info = 'Password reset link sent to $email';
-      });
+    } on FirebaseAuthException catch (e) {
+      // Not saying whether an account exists: that's nobody else's business.
+      if (e.code != 'user-not-found') {
+        if (mounted) setState(() => _error = AuthService.friendlyError(e));
+        return;
+      }
     } catch (e) {
-      setState(() => _error = AuthService.friendlyError(e));
+      if (mounted) setState(() => _error = AuthService.friendlyError(e));
+      return;
     }
+    if (!mounted) return;
+    setState(() {
+      _error = null;
+      _info = 'If $email has an account, a reset link is on its way. Check spam too.';
+    });
   }
 
   Future<void> _continueAsGuest() async {
@@ -237,6 +247,16 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ],
                   const SizedBox(height: 8),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('By continuing you agree to the', style: TextStyle(fontSize: 12, color: p.textSecondary)),
+                      _link(p, 'Terms', termsUrl),
+                      Text('and', style: TextStyle(fontSize: 12, color: p.textSecondary)),
+                      _link(p, 'Privacy policy', privacyUrl),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
                   Row(
                     children: [
                       Icon(Icons.shield_outlined, size: 14, color: p.textMuted),
@@ -257,6 +277,12 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
+
+  Widget _link(Palette p, String label, String url) => TextButton(
+        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6), minimumSize: const Size(0, 40)),
+        onPressed: () => MeetingLinks.open(context, url),
+        child: Text(label, style: const TextStyle(fontSize: 12)),
+      );
 
   Widget _field(
     TextEditingController controller,

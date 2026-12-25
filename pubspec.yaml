@@ -1,7 +1,7 @@
-﻿name: uom_per_app
-description: A new Flutter project for University Management.
+name: uom_per_app
+description: Timetable, deadlines, grades, files, focus timer and study groups for University of Mauritius students.
 publish_to: 'none'
-version: 3.8.0+38
+version: 3.9.0+39
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -23,7 +23,6 @@ dependencies:
   intl: ^0.19.0
   
   # Data
-  http: ^1.1.0
   shared_preferences: ^2.2.2
   url_launcher: ^6.2.5
   share_plus: ^7.2.1

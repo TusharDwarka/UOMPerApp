@@ -58,3 +58,6 @@ tools/_website/
 
 # Gradle reports written under android/build
 /android/build/
+android/.kotlin/
+tools/rules_test/node_modules/
+firestore-debug.log

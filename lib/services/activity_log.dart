@@ -22,6 +22,9 @@ class ActivityLog extends ChangeNotifier {
   Map<String, Map<String, int>> _days = {};
   bool _loaded = false;
 
+  /// How many times [bump] ran, i.e. whether there is something new to upload.
+  int bumps = 0;
+
   Map<String, Map<String, int>> get days => _days;
 
   Future<void> load() async {
@@ -39,11 +42,13 @@ class ActivityLog extends ChangeNotifier {
     final entry = {...?_days[key]};
     entry[kind] = (entry[kind] ?? 0) + 1;
     _days = {..._days, key: entry};
+    bumps++;
     await _save();
   }
 
   /// Takes the larger count per day/kind, so two devices never lose activity.
-  Future<void> merge(Map<String, Map<String, int>> other) async {
+  /// True when this device had counts [other] lacks.
+  Future<bool> merge(Map<String, Map<String, int>> other) async {
     if (!_loaded) await load();
     var changed = false;
     final out = {for (final e in _days.entries) e.key: {...e.value}};
@@ -56,9 +61,12 @@ class ActivityLog extends ChangeNotifier {
         }
       });
     });
-    if (!changed) return;
-    _days = out;
-    await _save();
+    final ahead = _days.entries.any((d) => d.value.entries.any((k) => k.value > (other[d.key]?[k.key] ?? 0)));
+    if (changed) {
+      _days = out;
+      await _save();
+    }
+    return ahead;
   }
 
   Future<void> clear() async {

@@ -7,6 +7,11 @@ DateTime? _ts(dynamic v) {
   return null;
 }
 
+// Other people write these documents, so never trust their types: a cast that
+// throws would break the whole list for everyone in the group.
+String _s(dynamic v, [String fallback = '']) => v is String ? v : fallback;
+int? _i(dynamic v) => v is num && v.isFinite ? v.toInt() : null;
+
 /// A cohort / study group, e.g. "Data Science · Year 2".
 class StudyGroup {
   final String id;
@@ -37,15 +42,15 @@ class StudyGroup {
     final d = doc.data() ?? const {};
     return StudyGroup(
       id: doc.id,
-      name: d['name'] ?? 'Group',
-      description: d['description'] ?? '',
-      programme: d['programme'] ?? '',
-      year: (d['year'] as num?)?.toInt() ?? 1,
-      semester: (d['semester'] as num?)?.toInt() ?? 1,
-      isPublic: d['isPublic'] ?? true,
-      ownerId: d['ownerId'] ?? '',
-      membersCanPost: d['membersCanPost'] ?? false,
-      colorValue: (d['colorValue'] as num?)?.toInt(),
+      name: _s(d['name'], 'Group'),
+      description: _s(d['description']),
+      programme: _s(d['programme']),
+      year: _i(d['year']) ?? 1,
+      semester: _i(d['semester']) ?? 1,
+      isPublic: d['isPublic'] != false,
+      ownerId: _s(d['ownerId']),
+      membersCanPost: d['membersCanPost'] == true,
+      colorValue: _i(d['colorValue']),
     );
   }
 
@@ -94,17 +99,17 @@ class GroupMember {
 
   factory GroupMember.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? const {};
-    final stats = (d['stats'] as Map?) ?? const {};
+    final stats = d['stats'] is Map ? d['stats'] as Map : const {};
     return GroupMember(
       uid: doc.id,
-      displayName: d['displayName'] ?? 'Student',
-      role: d['role'] ?? 'member',
+      displayName: _s(d['displayName'], 'Student'),
+      role: _s(d['role'], 'member'),
       joinedAt: _ts(d['joinedAt']),
-      weeklyFocusMinutes: (stats['focusMinutes'] as num?)?.toInt() ?? 0,
-      statsWeek: stats['week'] as String?,
-      tasksDone: (stats['tasksDone'] as num?)?.toInt() ?? 0,
-      streak: (stats['streak'] as num?)?.toInt() ?? 0,
-      rankVisibility: d['rankVisibility'] ?? 'full',
+      weeklyFocusMinutes: _i(stats['focusMinutes']) ?? 0,
+      statsWeek: stats['week']?.toString(),
+      tasksDone: _i(stats['tasksDone']) ?? 0,
+      streak: _i(stats['streak']) ?? 0,
+      rankVisibility: _s(d['rankVisibility'], 'full'),
     );
   }
 
@@ -145,13 +150,13 @@ class GroupSession {
     final d = doc.data() ?? const {};
     return GroupSession(
       id: doc.id,
-      subject: d['subject'] ?? '',
-      day: d['day'] ?? 'Monday',
-      startTime: d['startTime'] ?? '09:00',
-      endTime: d['endTime'] ?? '10:00',
-      room: d['room'] ?? '',
-      meetingLink: d['meetingLink'],
-      createdByName: d['createdByName'],
+      subject: _s(d['subject']),
+      day: _s(d['day'], 'Monday'),
+      startTime: _s(d['startTime'], '09:00'),
+      endTime: _s(d['endTime'], '10:00'),
+      room: _s(d['room']),
+      meetingLink: d['meetingLink']?.toString(),
+      createdByName: d['createdByName']?.toString(),
     );
   }
 
@@ -201,15 +206,15 @@ class GroupEvent {
     final d = doc.data() ?? const {};
     return GroupEvent(
       id: doc.id,
-      title: d['title'] ?? '',
-      type: d['type'] ?? 'Event',
+      title: _s(d['title']),
+      type: _s(d['type'], 'Event'),
       start: _ts(d['start']) ?? DateTime.now(),
       end: _ts(d['end']),
-      room: d['room'] ?? '',
-      meetingLink: d['meetingLink'],
-      colorValue: (d['colorValue'] as num?)?.toInt(),
-      createdByName: d['createdByName'],
-      notes: d['notes'],
+      room: _s(d['room']),
+      meetingLink: d['meetingLink']?.toString(),
+      colorValue: _i(d['colorValue']),
+      createdByName: d['createdByName']?.toString(),
+      notes: d['notes']?.toString(),
       remindBefore: d['remindBefore'] is List ? [for (final m in d['remindBefore'] as List) if (m is num) m.toInt()] : null,
     );
   }
@@ -249,9 +254,9 @@ class GroupMessage {
     final d = doc.data() ?? const {};
     return GroupMessage(
       id: doc.id,
-      text: d['text'] ?? '',
-      senderId: d['senderId'] ?? '',
-      senderName: d['senderName'] ?? 'Student',
+      text: _s(d['text']),
+      senderId: _s(d['senderId']),
+      senderName: _s(d['senderName'], 'Student'),
       createdAt: _ts(d['createdAt']),
       isAnnouncement: d['kind'] == 'announcement',
     );

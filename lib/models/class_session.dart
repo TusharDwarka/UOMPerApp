@@ -80,7 +80,7 @@ class ClassSession {
         'weeks': weeks,
         'meetingLink': meetingLink,
         'cancelledDates': cancelledDates,
-        'updatedAt': updatedAt?.toIso8601String(),
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
       };
 
   factory ClassSession.fromSyncJson(Map<String, dynamic> json) {

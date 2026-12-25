@@ -66,7 +66,7 @@ class IsarService {
           ModuleResourceSchema,
         ],
         directory: dir.path,
-        inspector: true,
+        inspector: false, // it would let anything on this computer read the data
       );
     }
     return Future.value(Isar.getInstance());

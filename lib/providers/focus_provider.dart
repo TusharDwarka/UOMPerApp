@@ -86,7 +86,11 @@ class FocusProvider extends ChangeNotifier {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('focus_log');
-    // Reset when absent: load() also runs after another account signed in.
+    // Reset when absent: load() also runs after another account signed in,
+    // whose timer, label and linked task are none of this one's business.
+    _reset();
+    label = '';
+    taskId = taskTitle = null;
     _log = raw == null ? {} : Map<String, int>.from(jsonDecode(raw));
     final rawTasks = prefs.getString('focus_task_minutes');
     _taskMinutes = rawTasks == null ? {} : Map<String, int>.from(jsonDecode(rawTasks));
@@ -102,18 +106,20 @@ class FocusProvider extends ChangeNotifier {
     _lastFocusAt = lastMs == null ? null : DateTime.fromMillisecondsSinceEpoch(lastMs);
 
     final endMs = prefs.getInt('focus_ends_at');
+    final pausedSecs = prefs.getInt('focus_paused_secs');
     final startMs = prefs.getInt('focus_started_at');
     final phase = prefs.getString('focus_phase');
-    if (endMs != null && phase != null) {
+    if (phase != null && (endMs != null || pausedSecs != null)) {
       _phase = FocusPhase.values.byName(phase);
-      _endsAt = DateTime.fromMillisecondsSinceEpoch(endMs);
+      _endsAt = endMs == null ? null : DateTime.fromMillisecondsSinceEpoch(endMs);
+      _pausedRemaining = endMs == null ? Duration(seconds: pausedSecs!) : null;
       _startedAt = startMs != null ? DateTime.fromMillisecondsSinceEpoch(startMs) : null;
       _phaseLengthMinutes = prefs.getInt('focus_phase_len') ?? focusMinutes;
       _longBreakActive = prefs.getBool('focus_long_active') ?? false;
       label = prefs.getString('focus_label') ?? '';
       taskId = prefs.getString('focus_task_id');
       taskTitle = prefs.getString('focus_task_title');
-      _startTicker();
+      if (isRunning) _startTicker();
     }
     notifyListeners();
   }
@@ -273,12 +279,21 @@ class FocusProvider extends ChangeNotifier {
 
   Future<void> _onPhaseEnd() async {
     if (_phase == FocusPhase.focus) {
+      final ended = _endsAt!;
       _creditElapsed();
       _sessionsSinceLongBreak++;
       final long = needsBreak || (sessionsBeforeLongBreak > 0 && _sessionsSinceLongBreak >= sessionsBeforeLongBreak);
       if (long) _endRun();
+      final rest = long ? longBreakMinutes : breakMinutes;
+      if (DateTime.now().difference(ended).inMinutes >= rest) {
+        // The app was closed; the break is long over too.
+        _reset();
+        await _persist();
+        notifyListeners();
+        return;
+      }
       _longBreakActive = long;
-      await _begin(FocusPhase.rest, long ? longBreakMinutes : breakMinutes);
+      await _begin(FocusPhase.rest, rest);
     } else {
       _reset();
       await _persist();
@@ -293,8 +308,10 @@ class FocusProvider extends ChangeNotifier {
     await prefs.setInt('focus_sessions_since_long', _sessionsSinceLongBreak);
     await prefs.setInt('focus_run_minutes', _runMinutes);
     if (_lastFocusAt != null) await prefs.setInt('focus_last_at', _lastFocusAt!.millisecondsSinceEpoch);
-    if (_endsAt != null) {
-      await prefs.setInt('focus_ends_at', _endsAt!.millisecondsSinceEpoch);
+    final ends = _endsAt, paused = _pausedRemaining;
+    if (_phase != FocusPhase.idle && (ends != null || paused != null)) {
+      ends != null ? await prefs.setInt('focus_ends_at', ends.millisecondsSinceEpoch) : await prefs.remove('focus_ends_at');
+      paused != null ? await prefs.setInt('focus_paused_secs', paused.inSeconds) : await prefs.remove('focus_paused_secs');
       await prefs.setString('focus_phase', _phase.name);
       await prefs.setInt('focus_phase_len', _phaseLengthMinutes);
       await prefs.setBool('focus_long_active', _longBreakActive);
@@ -308,9 +325,9 @@ class FocusProvider extends ChangeNotifier {
       }
       if (_startedAt != null) await prefs.setInt('focus_started_at', _startedAt!.millisecondsSinceEpoch);
     } else {
-      await prefs.remove('focus_ends_at');
-      await prefs.remove('focus_phase');
-      await prefs.remove('focus_started_at');
+      for (final k in const ['focus_ends_at', 'focus_paused_secs', 'focus_phase', 'focus_started_at']) {
+        await prefs.remove(k);
+      }
     }
   }
 

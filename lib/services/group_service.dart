@@ -34,11 +34,9 @@ class GroupService {
   String get displayName {
     final u = _user;
     if (u == null) return 'Student';
-    final n = u.displayName?.trim();
-    if (n != null && n.isNotEmpty) return n;
-    final email = u.email;
-    if (email != null && email.contains('@')) return email.split('@').first;
-    return 'Student';
+    // Never the email address: group members see this name.
+    final n = u.displayName?.trim() ?? '';
+    return n.isEmpty ? 'Student' : (n.length > 60 ? n.substring(0, 60) : n);
   }
 
   static String weekKey([DateTime? d]) {
@@ -57,7 +55,7 @@ class GroupService {
     try {
       await ref.set({
         'displayName': displayName,
-        'email': _user?.email,
+        'email': FieldValue.delete(), // stored by v3.8 and older, never used
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     } catch (e) {
@@ -160,12 +158,16 @@ class GroupService {
   Future<void> _join(String gid, {String? code}) async {
     final me = uid;
     if (me == null) throw StateError('Sign in first');
-    await _group(gid).collection('members').doc(me).set({
-      'displayName': displayName,
-      'role': 'member',
-      'joinedAt': FieldValue.serverTimestamp(),
-      if (code != null) 'code': code,
-    });
+    final ref = _group(gid).collection('members').doc(me);
+    // Already in (Discover lists those too): joining again would reset the role.
+    if (!(await ref.get()).exists) {
+      await ref.set({
+        'displayName': displayName,
+        'role': 'member',
+        'joinedAt': FieldValue.serverTimestamp(),
+        if (code != null) 'code': code,
+      });
+    }
     await _userDoc!.set({'groupIds': FieldValue.arrayUnion([gid])}, SetOptions(merge: true));
   }
 
@@ -179,15 +181,125 @@ class GroupService {
 
   Future<void> updateGroup(StudyGroup g) => _group(g.id).update(g.toMap());
 
-  /// Owner only. Removes the group and its join code; members' groupIds
-  /// entries are dropped lazily (missing groups are skipped when listing).
+  /// Owner only. Removes the group with everything in it (Firestore keeps
+  /// sub-collections when their parent goes); members' groupIds entries are
+  /// dropped lazily (missing groups are skipped when listing).
   Future<void> deleteGroup(String gid) async {
+    final me = uid;
+    if (me == null) return;
+    final ref = _group(gid);
     final code = await joinCodeFor(gid);
-    if (code != null) await _db.collection('joinCodes').doc(code).delete();
-    await _group(gid).delete();
+    for (final e in (await ref.collection('events').get()).docs) {
+      await _deleteAll(e.reference.collection('done'));
+    }
+    for (final col in const ['events', 'sessions', 'messages']) {
+      await _deleteAll(ref.collection(col));
+    }
+    await _deleteAll(ref.collection('members'), except: me);
+    // Together: the rules only let the owner's membership go with the group.
+    final last = _db.batch();
+    if (code != null) last.delete(_db.collection('joinCodes').doc(code));
+    last
+      ..delete(ref.collection('members').doc(me))
+      ..delete(ref);
+    await last.commit();
     await _userDoc?.set({'groupIds': FieldValue.arrayRemove([gid])}, SetOptions(merge: true));
     await cancelGroupReminders(gid);
   }
+
+  Future<void> _deleteAll(Query<Map<String, dynamic>> query, {String? except}) async {
+    final docs = (await query.get(const GetOptions(source: Source.server))).docs.where((d) => d.id != except).toList();
+    for (var i = 0; i < docs.length; i += 400) {
+      final batch = _db.batch();
+      for (final d in docs.skip(i).take(400)) {
+        batch.delete(d.reference);
+      }
+      await batch.commit();
+    }
+  }
+
+  // ───────────── Deleting the account ─────────────
+
+  Future<List<String>> _groupIds() async {
+    final snap = await _userDoc!.get(const GetOptions(source: Source.server)).timeout(const Duration(seconds: 12));
+    final ids = snap.data()?['groupIds'];
+    return [if (ids is List) ...ids.whereType<String>()];
+  }
+
+  /// Names of the groups this user owns: they go when the account goes.
+  Future<List<String>> ownedGroups() async {
+    if (!canUseGroups) return const [];
+    return [
+      for (final gid in await _groupIds())
+        if (await _groupOrNull(gid) case final g? when g.ownerId == uid) g.name,
+    ];
+  }
+
+  /// Null when it was deleted, or when this user was removed from it.
+  Future<StudyGroup?> _groupOrNull(String gid) async {
+    try {
+      final d = await _group(gid).get(const GetOptions(source: Source.server));
+      return d.exists ? StudyGroup.fromDoc(d) : null;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') return null;
+      rethrow;
+    }
+  }
+
+  /// Deletes the groups this user owns, and leaves the others taking along
+  /// their messages, ticked-off events and name.
+  Future<void> leaveAll() async {
+    final me = uid;
+    if (me == null || !canUseGroups) return;
+    for (final gid in await _groupIds()) {
+      final g = await _groupOrNull(gid);
+      if (g == null) continue;
+      if (g.ownerId == me) {
+        await deleteGroup(gid);
+        continue;
+      }
+      final ref = _group(gid);
+      await _deleteAll(ref.collection('messages').where('senderId', isEqualTo: me));
+      for (final col in const ['sessions', 'events']) {
+        for (final d in (await ref.collection(col).get()).docs) {
+          if (col == 'events') await d.reference.collection('done').doc(me).delete();
+          if (d.data()['createdBy'] != me) continue;
+          try {
+            await d.reference.update({'createdByName': null});
+          } on FirebaseException catch (e) {
+            // Members may no longer be allowed to edit; it's only a name.
+            debugPrint('Could not remove the name from $col/${d.id}: $e');
+          }
+        }
+      }
+      await leave(gid);
+    }
+  }
+
+  // ───────────── Reporting and blocking ─────────────
+
+  /// People whose messages this user doesn't want to see (uid → name). Kept
+  /// in their own user document, so it follows them to every device.
+  final ValueNotifier<Map<String, String>> blocked = ValueNotifier(const {});
+
+  Future<void> setBlocked(String memberUid, String name, bool block) => _userDoc!.set({
+        'blocked': {memberUid: block ? name : FieldValue.delete()},
+      }, SetOptions(merge: true));
+
+  /// Sends a report to the app's admin (they read `reports` in the Firebase
+  /// console). [kind]: 'message', 'member' or 'group'.
+  Future<void> report(String gid,
+          {required String kind, required String reason, String? targetUid, String? messageId, String text = ''}) =>
+      _db.collection('reports').add({
+        'groupId': gid,
+        'kind': kind,
+        'reason': reason,
+        'targetUid': targetUid,
+        'messageId': messageId,
+        'text': text.length > 2000 ? text.substring(0, 2000) : text,
+        'reporterId': uid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
 
   // ───────────── Members ─────────────
 
@@ -242,7 +354,7 @@ class GroupService {
       .doc(eventId)
       .collection('done')
       .snapshots()
-      .map((s) => {for (final d in s.docs) d.id: (d.data()['name'] as String?) ?? 'Student'});
+      .map((s) => {for (final d in s.docs) d.id: d.data()['name']?.toString() ?? 'Student'});
 
   Future<void> setEventDone(String gid, String eventId, bool done) async {
     final me = uid;
@@ -349,6 +461,8 @@ class GroupService {
         s.cancel();
       }
       _announcementSubs.clear();
+      final names = snap.data()?['blocked'];
+      blocked.value = {if (names is Map) for (final e in names.entries) '${e.key}': '${e.value}'};
       final ids = List<String>.from(snap.data()?['groupIds'] ?? const []);
       for (final gid in ids) {
         _announcementSubs.add(_group(gid)
@@ -368,6 +482,7 @@ class GroupService {
   }
 
   void stopAnnouncementWatcher() {
+    blocked.value = const {};
     _userSub?.cancel();
     _userSub = null;
     for (final t in _eventDebounce.values) {
@@ -381,11 +496,24 @@ class GroupService {
   }
 
   Future<void> _onEvents(String gid, List<GroupEvent> es) async {
+    final me = uid;
     String groupName = 'Your group';
     try {
       groupName = ((await _group(gid).get()).data()?['name'] as String?) ?? groupName;
     } catch (_) {}
+    if (uid != me) return; // signed out meanwhile
     await scheduleEventReminders(gid, groupName, es);
+    // Class reminders reach 7 days ahead: top them up here too, or they stop
+    // for anyone who doesn't open the group page for a week.
+    if (await reminderMinutesFor(gid) != null) {
+      try {
+        final classes = await sessions(gid).first.timeout(const Duration(seconds: 10));
+        if (uid != me) return;
+        await _scheduleClassReminders(gid, groupName, classes);
+      } catch (e) {
+        debugPrint('Group class reminders failed: $e');
+      }
+    }
 
     final prefs = await SharedPreferences.getInstance();
     final key = 'events_seen_$gid';
@@ -408,12 +536,14 @@ class GroupService {
 
   Future<void> _onMessages(String gid, QuerySnapshot<Map<String, dynamic>> ms) async {
     if (ms.metadata.hasPendingWrites) return;
+    final me = uid;
     final prefs = await SharedPreferences.getInstance();
+    if (me == null || uid != me) return; // signed out meanwhile
     final key = 'announcement_seen_$gid';
     final seen = prefs.getInt(key);
     final anns = ms.docs
         .map(GroupMessage.fromDoc)
-        .where((m) => m.isAnnouncement && m.createdAt != null && m.senderId != uid)
+        .where((m) => m.isAnnouncement && m.createdAt != null && m.senderId != uid && !blocked.value.containsKey(m.senderId))
         .toList();
     final newest = anns.isEmpty ? null : anns.map((m) => m.createdAt!.millisecondsSinceEpoch).reduce((a, b) => a > b ? a : b);
     if (seen == null) {

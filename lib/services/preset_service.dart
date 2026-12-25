@@ -40,11 +40,11 @@ class TimetablePreset {
   factory TimetablePreset.fromMap(String id, Map<String, dynamic> m) => TimetablePreset(
         id: id,
         name: (m['name'] ?? '').toString(),
-        ownerUid: m['ownerUid'] as String?,
+        ownerUid: m['ownerUid']?.toString(),
         programme: (m['programme'] ?? '').toString(),
         year: (m['year'] as num?)?.toInt() ?? 1,
         semester: (m['semester'] as num?)?.toInt() ?? 1,
-        sessions: [for (final s in (m['sessions'] as List?) ?? const []) Map<String, dynamic>.from(s as Map)],
+        sessions: [for (final s in m['sessions'] is List ? m['sessions'] as List : const []) if (s is Map) Map<String, dynamic>.from(s)],
         updatedAt: DateTime.tryParse(m['updatedAt']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0),
       );
 }

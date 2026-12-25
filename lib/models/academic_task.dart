@@ -113,7 +113,7 @@ class AcademicTask {
         'status': status,
         'priority': priority,
         'remindBefore': remindBefore,
-        'updatedAt': updatedAt?.toIso8601String(),
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
       };
 
   /// When reminders count back from: the start of a multi-day event,

@@ -69,7 +69,7 @@ class TimetableProvider extends ChangeNotifier {
     // Remote 'settings' changes are applied by SignedInGate (main.dart),
     // which updates this provider and ResourceProvider together.
     _syncSub = _syncService.changes.listen((cols) async {
-      if (cols.any((c) => c != 'settings' && c != SyncService.notesCol)) {
+      if (cols.any(const {SyncService.sessionsCol, SyncService.tasksCol, SyncService.attendanceCol}.contains)) {
         await loadSessions();
       }
     });
@@ -96,9 +96,8 @@ class TimetableProvider extends ChangeNotifier {
     _presetUpdatedAt = DateTime.tryParse(prefs.getString(presetPrefsKeys[2]) ?? '');
 
     final semesterStartMs = prefs.getInt('semesterStartMs');
-    if (semesterStartMs != null) {
-      _semesterStart = DateTime.fromMillisecondsSinceEpoch(semesterStartMs);
-    }
+    // Also runs after another account signed in: never keep that one's dates.
+    _semesterStart = semesterStartMs == null ? _defaultStart : DateTime.fromMillisecondsSinceEpoch(semesterStartMs);
     final semesterEndMs = prefs.getInt('semesterEndMs');
     _semesterEnd = semesterEndMs != null ? DateTime.fromMillisecondsSinceEpoch(semesterEndMs) : null;
 
@@ -224,6 +223,12 @@ class TimetableProvider extends ChangeNotifier {
     await loadSessions();
   }
 
+  /// Signed out: a late update must not land in the next account's timetable.
+  void stopWatchingPreset() {
+    _presetSub?.cancel();
+    _presetSub = null;
+  }
+
   /// Listens to the followed preset and applies the admin's changes.
   /// Safe to call repeatedly (e.g. after sign-in or a settings change).
   void watchPreset() {
@@ -247,7 +252,7 @@ class TimetableProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _pushSettings() => _syncService.pushSettings(settingsSnapshot());
+  void _pushSettings() => _syncService.pushSettings(SyncService.timetableSection, settingsSnapshot());
 
   Future<void> setCourseName(String name) async {
     _courseName = name;
@@ -372,7 +377,7 @@ class TimetableProvider extends ChangeNotifier {
       await isar.classSessions.clear();
     });
     await _syncService.pushDeleteMany(SyncService.sessionsCol, removed.map((s) => s.syncId));
-    await _syncService.pushSettings({
+    await _syncService.pushSettings(SyncService.timetableSection, {
       'courseName': _courseName,
       'hasCompletedSetup': false,
       'semesterStartMs': _semesterStart.millisecondsSinceEpoch,
@@ -542,7 +547,8 @@ class TimetableProvider extends ChangeNotifier {
   List<AcademicTask> tasksWithStatus(String status) => _tasks.where((t) => t.effectiveStatus == status).toList();
 
   // Configurable semester start — loaded from SharedPreferences
-  DateTime _semesterStart = DateTime(2026, 1, 19);
+  static final _defaultStart = DateTime(2026, 1, 19);
+  DateTime _semesterStart = _defaultStart;
   DateTime? _semesterEnd;
   DateTime get semesterStart => _semesterStart;
   DateTime? get semesterEnd => _semesterEnd;

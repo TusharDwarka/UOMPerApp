@@ -55,6 +55,7 @@ class RecordProvider extends ChangeNotifier {
   bool get isLoaded => _loaded;
 
   Future<void> load() async {
+    _activityPush?.cancel(); // another account may have signed in
     final prefs = await SharedPreferences.getInstance();
     if (_seeded) return; // widget tests: keep the seeded data
     _records = _decode(prefs.getString(_recordsKey));
@@ -91,7 +92,6 @@ class RecordProvider extends ChangeNotifier {
         'holidayMode': _holidayMode,
         'holidaySinceMs': _holidaySince?.millisecondsSinceEpoch,
         'capResitMarks': _capResit,
-        'activityLog': ActivityLog.instance.days,
       };
 
   Future<void> applyCloudSettings(Map<String, dynamic> s) async {
@@ -113,9 +113,6 @@ class RecordProvider extends ChangeNotifier {
       _capResit = s['capResitMarks'];
       await prefs.setBool(_capResitKey, _capResit);
     }
-    if (s['activityLog'] is Map) {
-      await ActivityLog.instance.merge(ActivityLog.decode(s['activityLog']));
-    }
     _announceEnded();
     notifyListeners();
   }
@@ -130,15 +127,20 @@ class RecordProvider extends ChangeNotifier {
       await prefs.remove(_holidaySinceKey);
     }
     await prefs.setBool(_capResitKey, _capResit);
-    _syncService?.pushSettings(settingsSnapshot());
+    _syncService?.pushSettings(SyncService.gradesSection, settingsSnapshot());
     _announceEnded();
     notifyListeners();
   }
 
+  int _pushedActivity = 0;
+
   void _onActivity() {
+    // Loading or merging notifies too; only what was done here needs sending.
+    if (ActivityLog.instance.bumps == _pushedActivity) return;
+    _pushedActivity = ActivityLog.instance.bumps;
     // Batch: finishing several tasks in a row sends one settings write.
     _activityPush?.cancel();
-    _activityPush = Timer(const Duration(seconds: 5), () => _syncService?.pushSettings({'activityLog': ActivityLog.instance.days}));
+    _activityPush = Timer(const Duration(seconds: 5), () => _syncService?.pushActivity(ActivityLog.instance.days));
   }
 
   /// Deferred: this can run while widgets are building (the provider is

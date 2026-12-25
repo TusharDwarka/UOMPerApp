@@ -442,7 +442,7 @@ class _AddEditTaskSheetState extends State<AddEditTaskSheet> {
                             Icons.first_page_rounded,
                             () async {
                               final d = await _pickDate(_startDate ?? _dueDate);
-                              if (d != null) setState(() => _startDate = d);
+                              if (d != null && mounted) setState(() => _startDate = d);
                             },
                           ),
                         ),
@@ -456,7 +456,7 @@ class _AddEditTaskSheetState extends State<AddEditTaskSheet> {
                           Icons.event_rounded,
                           () async {
                             final d = await _pickDate(_dueDate);
-                            if (d != null) setState(() => _dueDate = d);
+                            if (d != null && mounted) setState(() => _dueDate = d);
                           },
                         ),
                       ),
@@ -465,7 +465,7 @@ class _AddEditTaskSheetState extends State<AddEditTaskSheet> {
                         child: _pickerBox(p, 'Time', _dueTime.format(context), Icons.schedule_rounded, () async {
                           FocusScope.of(context).unfocus();
                           final t = await showScrollTimePicker(context: context, initialTime: _dueTime);
-                          if (t != null) setState(() => _dueTime = t);
+                          if (t != null && mounted) setState(() => _dueTime = t);
                         }),
                       ),
                     ],

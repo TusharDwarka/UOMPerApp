@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -154,32 +155,48 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _handleSharedFiles(List<SharedMediaFile> files) {
     if (!mounted) return;
+    // Text or a link can be shared too, but there is no file to keep then.
+    final paths = [for (final f in files) if (File(f.path).existsSync()) f.path];
+    if (paths.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Only files can be saved to UOMPer')));
+      return;
+    }
     setState(() => _selectedIndex = AppPage.files);
-    _showSortDialog(files.first);
+    _showSortDialog(paths);
   }
 
   String _fileName(String path) => path.split(RegExp(r'[\\/]')).last;
 
-  /// A file shared into the app (e.g. from WhatsApp): pick folder + section.
-  Future<void> _showSortDialog(SharedMediaFile file) async {
+  /// Files shared into the app (e.g. from WhatsApp): pick folder + section.
+  Future<void> _showSortDialog(List<String> paths) async {
     final resourceProv = context.read<ResourceProvider>();
     final messenger = ScaffoldMessenger.of(context);
     final picked = await pickFolderAndSection(
       context,
-      title: 'Save shared file',
-      fileName: _fileName(file.path),
+      title: paths.length == 1 ? 'Save shared file' : 'Save ${paths.length} shared files',
+      fileName: paths.map(_fileName).join(', '),
       allowUnsorted: true,
     );
     if (picked == null) return;
     final (folder, section) = picked;
-    await resourceProv.addResource(
-      sourceFilePath: file.path,
-      fileName: _fileName(file.path),
-      moduleName: folder,
-      category: section,
-      sourceApp: 'whatsapp',
-    );
-    messenger.showSnackBar(SnackBar(content: Text(folder == unsortedFolder ? 'Saved to Inbox' : 'Saved to $folder / $section')));
+    var failed = 0;
+    for (final path in paths) {
+      try {
+        await resourceProv.addResource(
+          sourceFilePath: path,
+          fileName: _fileName(path),
+          moduleName: folder,
+          category: section,
+          sourceApp: 'whatsapp',
+        );
+      } catch (e) {
+        debugPrint('Could not save a shared file: $e');
+        failed++;
+      }
+    }
+    final where = folder == unsortedFolder ? 'Inbox' : '$folder / $section';
+    messenger.showSnackBar(SnackBar(
+        content: Text(failed == 0 ? 'Saved to $where' : '$failed of ${paths.length} files could not be saved. Is the storage full?')));
   }
 
   void _onItemTapped(int index) => setState(() => _selectedIndex = index);

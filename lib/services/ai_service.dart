@@ -3,7 +3,7 @@ import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:firebase_ai/firebase_ai.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 
 /// Timetable scanning via Firebase AI Logic (Gemini Developer API).
 ///
@@ -42,7 +42,7 @@ class AiService {
       ])
     ]);
 
-    return _parseResponse(response.text ?? '');
+    return parseResponse(response.text ?? '');
   }
 
   String _buildPrompt(String courseName) {
@@ -72,7 +72,16 @@ Rules:
 ''';
   }
 
-  List<Map<String, dynamic>> _parseResponse(String responseText) {
+  /// "MON", "mon." → "Monday": a class on any other name would never show up.
+  static String _weekday(String raw) {
+    final d = raw.trim().toLowerCase();
+    if (d.length < 3) return 'Monday';
+    return const ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+        .firstWhere((w) => w.toLowerCase().startsWith(d.substring(0, 3)), orElse: () => 'Monday');
+  }
+
+  @visibleForTesting
+  static List<Map<String, dynamic>> parseResponse(String responseText) {
     // Clean up the response — Gemini sometimes wraps in code fences
     String cleaned = responseText.trim();
 
@@ -92,7 +101,18 @@ Rules:
     try {
       final decoded = jsonDecode(cleaned);
       if (decoded is List) {
-        return decoded.cast<Map<String, dynamic>>();
+        // What a model returns is only a suggestion: keep the fields we know,
+        // as text, and drop anything that isn't a class.
+        return [
+          for (final e in decoded.take(200))
+            if (e is Map && (e['moduleName'] ?? '').toString().trim().isNotEmpty)
+              {
+                for (final k in const ['moduleName', 'moduleCode', 'location', 'startTime', 'endTime'])
+                  k: (e[k] ?? '').toString(),
+                'day': _weekday((e['day'] ?? '').toString()),
+                'weeks': e['weeks'] is List ? e['weeks'] : const [],
+              },
+        ];
       }
       throw FormatException('Expected a JSON array, got ${decoded.runtimeType}');
     } catch (e) {

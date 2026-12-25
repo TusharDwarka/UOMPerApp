@@ -84,6 +84,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       if (mounted) setState(() => _error = '$e');
     }
 
+    _service.blocked.addListener(_blockedChanged);
     _subs.add(_service.watchGroup(_gid).listen((g) => setState(() => _group = g), onError: onErr));
     _subs.add(_service.members(_gid).listen((m) {
       setState(() => _members = m);
@@ -110,8 +111,13 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     });
   }
 
+  void _blockedChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _service.blocked.removeListener(_blockedChanged);
     for (final s in _subs) {
       s.cancel();
     }
@@ -172,12 +178,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     if (choice == null) return;
     final minutes = choice == -1 ? null : choice;
     await _service.setReminderMinutes(_gid, minutes);
+    if (!mounted) return;
     setState(() => _reminderMinutes = minutes);
     _scheduleReminders();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(minutes == null ? 'Group reminders off' : 'You\'ll be reminded $minutes min before')));
-    }
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(minutes == null ? 'Group reminders off' : 'You\'ll be reminded $minutes min before')));
   }
 
   Future<void> _shareCode() async {
@@ -271,9 +276,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     _msgController.clear();
     try {
       await _service.sendMessage(_gid, text, announcement: _announce && _isLeader);
-      setState(() => _announce = false);
+      if (mounted) setState(() => _announce = false);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not sent: $e')));
+      if (!mounted) return;
+      if (_msgController.text.isEmpty) _msgController.text = text; // don't lose what they typed
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not sent: $e')));
     }
   }
 
@@ -302,12 +309,15 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
               ),
               const SizedBox(width: 8),
               CircleIconButton(icon: Icons.person_add_alt_1_rounded, tooltip: 'Invite', onPressed: _shareCode),
-              const SizedBox(width: 8),
-              CircleIconButton(
-                icon: _isOwner ? Icons.delete_outline_rounded : Icons.logout_rounded,
-                tooltip: _isOwner ? 'Delete group' : 'Leave group',
-                onPressed: _leaveOrDelete,
-              ),
+              // Not when only looking at a public group from Discover.
+              if (_isOwner || _me != null) ...[
+                const SizedBox(width: 8),
+                CircleIconButton(
+                  icon: _isOwner ? Icons.delete_outline_rounded : Icons.logout_rounded,
+                  tooltip: _isOwner ? 'Delete group' : 'Leave group',
+                  onPressed: _leaveOrDelete,
+                ),
+              ],
             ],
           ),
         ),
@@ -890,10 +900,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   // ── Chat ──
   Widget _chatTab(Palette p) {
     final me = _service.uid;
+    final messages = _messages.where((m) => !_service.blocked.value.containsKey(m.senderId)).toList();
     return Column(
       children: [
         Expanded(
-          child: _messages.isEmpty
+          child: messages.isEmpty
               ? const EmptyState(icon: Icons.forum_outlined, title: 'Say hi 👋', subtitle: 'Share notes, ask about deadlines, plan study sessions.')
               : ListView.builder(
                   // Reversed lists can't share the header's scroll; chat
@@ -901,11 +912,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                   primary: false,
                   reverse: true,
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  itemCount: _messages.length,
+                  itemCount: messages.length,
                   itemBuilder: (context, i) {
-                    final m = _messages[i];
+                    final m = messages[i];
                     final mine = m.senderId == me;
-                    final showName = !mine && (i == _messages.length - 1 || _messages[i + 1].senderId != m.senderId);
+                    final showName = !mine && (i == messages.length - 1 || messages[i + 1].senderId != m.senderId);
                     if (m.isAnnouncement) {
                       return Padding(
                         padding: const EdgeInsets.symmetric(vertical: 6),
@@ -913,7 +924,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                           radius: 22,
                           color: p.accentSoft,
                           padding: const EdgeInsets.all(14),
-                          onLongPress: mine || _isLeader ? () => _deleteMessage(m) : null,
+                          onLongPress: () => _messageActions(m),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -929,7 +940,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                     return Align(
                       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                       child: GestureDetector(
-                        onLongPress: mine || _isLeader ? () => _deleteMessage(m) : null,
+                        onLongPress: () => _messageActions(m),
+                        onSecondaryTap: () => _messageActions(m),
                         child: Container(
                           constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
                           margin: EdgeInsets.only(top: showName ? 8 : 2, bottom: 2),
@@ -985,9 +997,68 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     );
   }
 
-  Future<void> _deleteMessage(GroupMessage m) async {
-    final ok = await confirmDestructive(context, title: 'Delete message?', message: m.text);
-    if (ok) await _service.deleteMessage(_gid, m.id);
+  /// Runs a write and says so when it fails, instead of doing nothing.
+  Future<void> _try(Future<void> Function() work, {String? done}) async {
+    try {
+      await work();
+      if (done != null && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+    }
+  }
+
+  Future<void> _messageActions(GroupMessage m) async {
+    final mine = m.senderId == _service.uid;
+    final action = await showChoiceSheet<String>(
+      context,
+      title: 'Message',
+      options: ['copy', if (!mine) ...['report', 'block'], if (mine || _isLeader) 'delete'],
+      selected: null,
+      labelOf: (a) => {'copy': 'Copy text', 'report': 'Report message', 'block': 'Block ${m.senderName}', 'delete': 'Delete message'}[a]!,
+      iconOf: (a) => const {
+        'copy': Icons.copy_rounded,
+        'report': Icons.flag_outlined,
+        'block': Icons.block_rounded,
+        'delete': Icons.delete_outline_rounded,
+      }[a],
+    );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: m.text));
+      case 'report':
+        await _report('message', targetUid: m.senderId, messageId: m.id, text: m.text);
+      case 'block':
+        await _toggleBlock(m.senderId, m.senderName);
+      case 'delete':
+        final ok = await confirmDestructive(context, title: 'Delete message?', message: m.text);
+        if (ok) await _try(() => _service.deleteMessage(_gid, m.id));
+    }
+  }
+
+  Future<void> _report(String kind, {String? targetUid, String? messageId, String text = ''}) async {
+    final reason = await showChoiceSheet<String>(
+      context,
+      title: 'Why are you reporting this?',
+      options: const ['Spam or scam', 'Bullying or hate', 'Sexual or violent', 'Sharing private information', 'Something else'],
+      selected: null,
+      labelOf: (r) => r,
+    );
+    if (reason == null || !mounted) return;
+    await _try(() => _service.report(_gid, kind: kind, reason: reason, targetUid: targetUid, messageId: messageId, text: text),
+        done: 'Reported. Thank you, the UOMPer admin will look at it.');
+  }
+
+  Future<void> _toggleBlock(String memberUid, String name) async {
+    final block = !_service.blocked.value.containsKey(memberUid);
+    if (block) {
+      final ok = await confirmDestructive(context,
+          title: 'Block $name?',
+          message: "You won't see their messages or announcements in any group. They aren't told. You can unblock them under Members.",
+          action: 'Block');
+      if (!ok || !mounted) return;
+    }
+    await _try(() => _service.setBlocked(memberUid, name, block), done: block ? '$name is blocked' : '$name is unblocked');
   }
 
   // ── Members ──
@@ -1001,7 +1072,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
             child: SoftCard(
               radius: 22,
               padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-              onTap: _isLeader && m.uid != _service.uid && m.uid != _group?.ownerId ? () => _memberActions(m) : null,
+              onTap: _me != null && m.uid != _service.uid ? () => _memberActions(m) : null,
               child: Row(
                 children: [
                   MemberAvatar(name: m.displayName, size: 40),
@@ -1013,34 +1084,28 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                         Text(m.displayName + (m.uid == _service.uid ? ' (you)' : ''),
                             maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontWeight: FontWeight.w600, color: p.textPrimary)),
-                        Text(m.uid == _group?.ownerId ? 'Owner · leader' : (m.isLeader ? 'Leader' : 'Member'),
+                        Text(
+                            (m.uid == _group?.ownerId ? 'Owner · leader' : (m.isLeader ? 'Leader' : 'Member')) +
+                                (_service.blocked.value.containsKey(m.uid) ? ' · blocked by you' : ''),
                             style: TextStyle(fontSize: 12, color: m.isLeader ? p.accent : p.textSecondary)),
                       ],
                     ),
                   ),
-                  if (_isLeader && m.uid != _service.uid && m.uid != _group?.ownerId)
-                    PopupMenuButton<String>(
-                      onSelected: (v) async {
-                        try {
-                          if (v == 'remove') {
-                            final ok = await confirmDestructive(context, title: 'Remove member?', message: 'Remove ${m.displayName}?', action: 'Remove');
-                            if (ok) await _service.removeMember(_gid, m.uid);
-                          } else {
-                            await _service.setRole(_gid, m.uid, v);
-                          }
-                        } catch (e) {
-                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        if (!m.isLeader) const PopupMenuItem(value: 'leader', child: Text('Make leader')),
-                        if (m.isLeader) const PopupMenuItem(value: 'member', child: Text('Make member')),
-                        const PopupMenuItem(value: 'remove', child: Text('Remove from group')),
-                      ],
+                  if (_me != null && m.uid != _service.uid)
+                    IconButton(
+                      tooltip: 'Options for ${m.displayName}',
+                      icon: const Icon(Icons.more_vert_rounded),
+                      onPressed: () => _memberActions(m),
                     ),
                 ],
               ),
             ),
+          ),
+        if (!_isOwner && _group != null)
+          TextButton.icon(
+            icon: const Icon(Icons.flag_outlined, size: 18),
+            label: const Text('Report this group'),
+            onPressed: () => _report('group', targetUid: _group!.ownerId, text: '${_group!.name}\n${_group!.description}'),
           ),
       ],
     );
@@ -1050,17 +1115,36 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     final action = await showChoiceSheet<String>(
       context,
       title: m.displayName,
-      options: [m.isLeader ? 'member' : 'leader', 'remove'],
+      options: [
+        if (_isLeader && m.uid != _group?.ownerId) ...[m.isLeader ? 'member' : 'leader', 'remove'],
+        'report',
+        'block',
+      ],
       selected: null,
-      labelOf: (a) => const {'leader': 'Make leader', 'member': 'Make regular member', 'remove': 'Remove from group'}[a]!,
+      labelOf: (a) => {
+        'leader': 'Make leader',
+        'member': 'Make regular member',
+        'remove': 'Remove from group',
+        'report': 'Report ${m.displayName}',
+        'block': _service.blocked.value.containsKey(m.uid) ? 'Unblock' : 'Block',
+      }[a]!,
       subtitleOf: (a) => const {
         'leader': 'Leaders manage the shared timetable, events and announcements',
         'member': 'Removes leader rights',
         'remove': 'They can rejoin if the group is public or they have the code',
+        'block': 'Hides their messages and announcements, only for you',
       }[a],
-      iconOf: (a) => const {'leader': Icons.star_rounded, 'member': Icons.star_border_rounded, 'remove': Icons.person_remove_outlined}[a],
+      iconOf: (a) => const {
+        'leader': Icons.star_rounded,
+        'member': Icons.star_border_rounded,
+        'remove': Icons.person_remove_outlined,
+        'report': Icons.flag_outlined,
+        'block': Icons.block_rounded,
+      }[a],
     );
     if (action == null || !mounted) return;
+    if (action == 'report') return _report('member', targetUid: m.uid, text: m.displayName);
+    if (action == 'block') return _toggleBlock(m.uid, m.displayName);
     try {
       if (action == 'remove') {
         final ok = await confirmDestructive(context, title: 'Remove member?', message: 'Remove ${m.displayName}?', action: 'Remove');
@@ -1106,11 +1190,13 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 labelOf: (v) => const {'full': 'Name & progress', 'nameOnly': 'Name only', 'hidden': 'Hidden'}[v]!,
                 iconOf: (v) => const {'full': Icons.leaderboard_rounded, 'nameOnly': Icons.person_outline, 'hidden': Icons.visibility_off_outlined}[v],
                 onChanged: (v) async {
-                  await _service.setRankVisibility(_gid, v);
-                  if (v == 'full') {
-                    _statsPublished = false;
-                    _publishStats();
-                  }
+                  await _try(() async {
+                    await _service.setRankVisibility(_gid, v);
+                    if (v == 'full' && mounted) {
+                      _statsPublished = false;
+                      _publishStats();
+                    }
+                  });
                 },
               ),
             ),
@@ -1197,7 +1283,7 @@ class _GroupSessionSheetState extends State<_GroupSessionSheet> {
   Future<void> _pick(bool start) async {
     final m = start ? _start : _end;
     final t = await showScrollTimePicker(context: context, initialTime: TimeOfDay(hour: m ~/ 60, minute: m % 60));
-    if (t == null) return;
+    if (t == null || !mounted) return;
     setState(() {
       final v = t.hour * 60 + t.minute;
       if (start) {
@@ -1371,7 +1457,7 @@ class _GroupEventSheetState extends State<_GroupEventSheet> {
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   onTap: () async {
                     final d = await showDatePicker(context: context, initialDate: _start, firstDate: DateTime(2020), lastDate: DateTime(2035));
-                    if (d != null) setState(() => _start = DateTime(d.year, d.month, d.day, _start.hour, _start.minute));
+                    if (d != null && mounted) setState(() => _start = DateTime(d.year, d.month, d.day, _start.hour, _start.minute));
                   },
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('Date', style: TextStyle(fontSize: 11, color: p.textSecondary, fontWeight: FontWeight.w600)),
@@ -1383,7 +1469,7 @@ class _GroupEventSheetState extends State<_GroupEventSheet> {
               Expanded(
                 child: _timeBox(p, 'Time', _start.hour * 60 + _start.minute, () async {
                   final t = await showScrollTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_start));
-                  if (t != null) setState(() => _start = DateTime(_start.year, _start.month, _start.day, t.hour, t.minute));
+                  if (t != null && mounted) setState(() => _start = DateTime(_start.year, _start.month, _start.day, t.hour, t.minute));
                 }),
               ),
             ]),
@@ -1400,7 +1486,7 @@ class _GroupEventSheetState extends State<_GroupEventSheet> {
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 onTap: () async {
                   final d = await showDatePicker(context: context, initialDate: _endDate!, firstDate: _start, lastDate: DateTime(2035));
-                  if (d != null) setState(() => _endDate = DateTime(d.year, d.month, d.day, 23, 59));
+                  if (d != null && mounted) setState(() => _endDate = DateTime(d.year, d.month, d.day, 23, 59));
                 },
                 child: Text('Ends ${DateFormat('EEE d MMM').format(_endDate!)}',
                     style: TextStyle(fontWeight: FontWeight.w700, color: p.textPrimary)),

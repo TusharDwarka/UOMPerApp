@@ -11,6 +11,32 @@ import '../utils/time_utils.dart';
 class WidgetService {
   static const _androidWidgetName = 'UomperWidgetProvider';
 
+  /// Empties the home screen widgets (signed out: they would keep showing the
+  /// account's classes and tasks to whoever holds the phone).
+  static Future<void> clear() async {
+    try {
+      for (final k in const ['className', 'classDetail', 'nextLabel', 'taskName', 'taskDetail', 'weekBadge']) {
+        await HomeWidget.saveWidgetData<String>(k, null);
+      }
+      await HomeWidget.saveWidgetData('widget_classes_json', '[]');
+      await HomeWidget.saveWidgetData('widget_tasks_json', '[]');
+      await _redraw();
+    } catch (e) {
+      debugPrint('Widget clear failed: $e');
+    }
+  }
+
+  static Future<void> _redraw() async {
+    await HomeWidget.updateWidget(
+      androidName: _androidWidgetName,
+      qualifiedAndroidName: 'io.github.tushardwarka.uomper.UomperWidgetProvider',
+    );
+    await HomeWidget.updateWidget(
+      androidName: 'TaskWidgetProvider',
+      qualifiedAndroidName: 'io.github.tushardwarka.uomper.TaskWidgetProvider',
+    );
+  }
+
   /// Call this whenever data changes — after loadSessions, addTask, etc.
   static Future<void> updateWidget(TimetableProvider timetable) async {
     try {
@@ -114,14 +140,7 @@ class WidgetService {
       await HomeWidget.saveWidgetData('widget_tasks_json', jsonEncode(pendingTasksJson));
 
       // Trigger widget update
-      await HomeWidget.updateWidget(
-        androidName: _androidWidgetName,
-        qualifiedAndroidName: 'io.github.tushardwarka.uomper.UomperWidgetProvider',
-      );
-      await HomeWidget.updateWidget(
-        androidName: 'TaskWidgetProvider',
-        qualifiedAndroidName: 'io.github.tushardwarka.uomper.TaskWidgetProvider',
-      );
+      await _redraw();
     } catch (e) {
       // Silently fail — widget is optional
       debugPrint('Widget update failed: $e');

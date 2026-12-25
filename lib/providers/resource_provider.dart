@@ -94,7 +94,7 @@ class ResourceProvider extends ChangeNotifier {
     await prefs.setString('resource_sections', jsonEncode(_sections));
     await prefs.setStringList('custom_folders', _customFolders);
     await prefs.setStringList('hidden_folders', _hiddenFolders);
-    _syncService?.pushSettings(settingsSnapshot());
+    _syncService?.pushSettings(SyncService.filesSection, settingsSnapshot());
     notifyListeners();
   }
 
@@ -217,6 +217,21 @@ class ResourceProvider extends ChangeNotifier {
     return dir;
   }
 
+  /// [name], or "name_(1)" and so on if [dir] already has a file called that.
+  /// Copying or renaming onto an existing file would silently replace it.
+  @visibleForTesting
+  static Future<String> freeName(Directory dir, String name) async {
+    final safe = _safe(name).isEmpty ? 'file' : _safe(name);
+    final dot = safe.lastIndexOf('.');
+    final base = dot > 0 ? safe.substring(0, dot) : safe;
+    final ext = dot > 0 ? safe.substring(dot) : '';
+    var free = safe;
+    for (var i = 1; await File('${dir.path}${Platform.pathSeparator}$free').exists(); i++) {
+      free = '${base}_($i)$ext';
+    }
+    return free;
+  }
+
   /// Add a resource by copying the source file into the app's documents directory.
   Future<void> addResource({
     required String sourceFilePath,
@@ -227,15 +242,7 @@ class ResourceProvider extends ChangeNotifier {
   }) async {
     final resourceDir = await _dirFor(moduleName, category);
 
-    String finalName = fileName;
-    int counter = 1;
-    while (await File('${resourceDir.path}${Platform.pathSeparator}$finalName').exists()) {
-      final ext = fileName.contains('.') ? '.${fileName.split('.').last}' : '';
-      final base = fileName.contains('.') ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
-      finalName = '${base}_($counter)$ext';
-      counter++;
-    }
-
+    final finalName = await freeName(resourceDir, fileName);
     final destPath = '${resourceDir.path}${Platform.pathSeparator}$finalName';
     final sourceFile = File(sourceFilePath);
     final fileSizeBytes = await sourceFile.length();
@@ -264,10 +271,12 @@ class ResourceProvider extends ChangeNotifier {
 
     final newDir = await _dirFor(newModule, newCategory);
     final oldFile = File(resource.filePath);
-    final newPath = '${newDir.path}${Platform.pathSeparator}${resource.fileName}';
-    if (await oldFile.exists() && oldFile.path != newPath) {
+    if (await oldFile.exists() && oldFile.parent.path != newDir.path) {
+      final name = await freeName(newDir, resource.fileName);
+      final newPath = '${newDir.path}${Platform.pathSeparator}$name';
       await oldFile.copy(newPath);
       await oldFile.delete();
+      resource.fileName = name;
       resource.filePath = newPath;
     }
 
@@ -296,11 +305,12 @@ class ResourceProvider extends ChangeNotifier {
     if (resource == null) return;
 
     final oldFile = File(resource.filePath);
-    final newPath = '${oldFile.parent.path}${Platform.pathSeparator}$newName';
-    if (await oldFile.exists()) await oldFile.rename(newPath);
-
-    resource.fileName = newName;
-    resource.filePath = newPath;
+    final name = await freeName(oldFile.parent, newName);
+    if (await oldFile.exists()) {
+      resource.filePath = '${oldFile.parent.path}${Platform.pathSeparator}$name';
+      await oldFile.rename(resource.filePath);
+    }
+    resource.fileName = name;
     await isar.writeTxn(() => isar.moduleResources.put(resource));
     await loadResources();
   }
