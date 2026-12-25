@@ -1,7 +1,7 @@
 ; Windows installer for UOMPer (Inno Setup 6).
 ; Build the app first, then the installer:
 ;   flutter build windows --release
-;   "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" /DAppVersion=3.8.0 windows\installer\uomper.iss
+;   "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" /DAppVersion=3.9.0 windows\installer\uomper.iss
 ; Output: build\installer\UOMPer-v<version>-windows-setup.exe
 ;
 ; Installs per user (no admin prompt) into %LOCALAPPDATA%\Programs\UOMPer, adds
@@ -43,7 +43,7 @@ CloseApplications=yes
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Excludes: "*.lib,*.exp"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\UOMPer"; Filename: "{app}\uom_per_app.exe"
