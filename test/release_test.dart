@@ -31,4 +31,11 @@ void main() {
       expect(uri == null || uri.scheme == 'https', isTrue, reason: bad);
     }
   });
+
+  test('Android: no access to the whole photo, video and music library', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    for (final kind in ['IMAGES', 'VIDEO', 'AUDIO']) {
+      expect(manifest, contains('READ_MEDIA_$kind" tools:node="remove"'));
+    }
+  });
 }
