@@ -10,6 +10,7 @@ import 'package:uom_per_app/models/class_session.dart';
 import 'package:uom_per_app/models/module_resource.dart';
 import 'package:uom_per_app/providers/focus_provider.dart';
 import 'package:uom_per_app/providers/resource_provider.dart';
+import 'package:uom_per_app/providers/timetable_provider.dart';
 import 'package:uom_per_app/services/isar_service.dart';
 import 'package:uom_per_app/services/sync_service.dart';
 
@@ -175,6 +176,23 @@ void main() {
       final same = SettingsDiff.of({'updatedAt': iso(5)}, {t: at(5), f: at(5), g: at(5)});
       expect(same.cloudNewer.isEmpty && same.localNewer.isEmpty, isTrue);
     });
+  });
+
+  test('several classes are saved together, each with its own sync id', () async {
+    final isar = await isarService.db;
+    await isar.writeTxn(() => isar.classSessions.clear());
+    final timetable = TimetableProvider(isarService, SyncService(isarService));
+    var refreshes = 0;
+    timetable.addListener(() => refreshes++);
+    await timetable.addSessions([
+      for (final day in ['Monday', 'Tuesday', 'Friday'])
+        ClassSession(subject: 'Maths', day: day, startTime: '9:00', endTime: '10:00', room: 'R1'),
+    ]);
+    final saved = await isar.classSessions.where().findAll();
+    expect(saved, hasLength(3));
+    expect({for (final s in saved) s.syncId}, hasLength(3));
+    expect(saved.first.startTime, '09:00');
+    expect(refreshes, 1);
   });
 
   test('files never overwrite each other or leave their folder', () async {

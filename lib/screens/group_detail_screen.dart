@@ -237,24 +237,25 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
 
   Future<void> _copyTimetableToMine() async {
     final tp = context.read<TimetableProvider>();
-    var added = 0;
-    for (final s in _sessions) {
-      final exists = tp.userSessions.any((u) =>
-          u.subject.toLowerCase() == s.subject.toLowerCase() && u.day == s.day && u.startMinutes == s.startMinutes);
-      if (exists) continue;
-      await tp.addSession(ClassSession(
-        subject: s.subject,
-        startTime: s.startTime,
-        endTime: s.endTime,
-        day: s.day,
-        room: s.room.isEmpty ? 'TBD' : s.room,
-        meetingLink: s.meetingLink,
-      ));
-      added++;
-    }
+    final missing = [
+      for (final s in _sessions)
+        if (!tp.userSessions.any((u) =>
+            u.subject.toLowerCase() == s.subject.toLowerCase() && u.day == s.day && u.startMinutes == s.startMinutes))
+          ClassSession(
+            subject: s.subject,
+            startTime: s.startTime,
+            endTime: s.endTime,
+            day: s.day,
+            room: s.room.isEmpty ? 'TBD' : s.room,
+            meetingLink: s.meetingLink,
+          ),
+    ];
+    if (missing.isNotEmpty) await tp.addSessions(missing);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(added == 0 ? 'Your schedule already has these classes' : 'Added $added classes to your schedule')));
+          content: Text(missing.isEmpty
+              ? 'Your schedule already has these classes'
+              : 'Added ${missing.length} ${missing.length == 1 ? 'class' : 'classes'} to your schedule')));
     }
   }
 

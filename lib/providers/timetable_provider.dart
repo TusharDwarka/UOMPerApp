@@ -823,13 +823,18 @@ class TimetableProvider extends ChangeNotifier {
 
   // ───────────────────────── Sessions ─────────────────────────
 
-  Future<void> addSession(ClassSession session) async {
-    session.startTime = normalizeTime(session.startTime);
-    session.endTime = normalizeTime(session.endTime);
-    SyncService.stamp(session);
+  Future<void> addSession(ClassSession session) => addSessions([session]);
+
+  /// Saves several classes at once: all or none, with one refresh.
+  Future<void> addSessions(List<ClassSession> sessions) async {
+    for (final s in sessions) {
+      s.startTime = normalizeTime(s.startTime);
+      s.endTime = normalizeTime(s.endTime);
+      SyncService.stamp(s);
+    }
     final isar = await isarService.db;
-    await isar.writeTxn(() => isar.classSessions.put(session));
-    _syncService.pushSession(session);
+    await isar.writeTxn(() => isar.classSessions.putAll(sessions));
+    sessions.forEach(_syncService.pushSession);
     await loadSessions();
   }
 

@@ -584,36 +584,40 @@ class SheetScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     if (isDesktopPlatform) return _desktop(context, p);
-    return Container(
-      decoration: BoxDecoration(color: p.surface, borderRadius: sheetRadius),
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: padding,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 14),
-                    decoration: BoxDecoration(color: p.border, borderRadius: BorderRadius.circular(4))),
-              ),
-              if (title != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w400, letterSpacing: -0.6, color: p.textPrimary)),
-                      ),
-                      ...actions,
-                    ],
-                  ),
+    // A Material, not a coloured box: a box paints over the rows' touch ripple.
+    return Material(
+      color: p.surface,
+      borderRadius: sheetRadius,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: padding,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 14),
+                      decoration: BoxDecoration(color: p.border, borderRadius: BorderRadius.circular(4))),
                 ),
-              Flexible(child: child),
-            ],
+                if (title != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w400, letterSpacing: -0.6, color: p.textPrimary)),
+                        ),
+                        ...actions,
+                      ],
+                    ),
+                  ),
+                Flexible(child: child),
+              ],
+            ),
           ),
         ),
       ),
@@ -622,38 +626,41 @@ class SheetScaffold extends StatelessWidget {
 
   Widget _desktop(BuildContext context, Palette p) {
     final pad = padding.resolve(Directionality.of(context));
-    return Container(
-      decoration: BoxDecoration(color: p.surface, borderRadius: sheetRadius),
-      padding: EdgeInsets.fromLTRB(pad.left, 18, pad.right, pad.bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(title ?? '',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: desktopSerif.copyWith(fontSize: 21, color: p.textPrimary, letterSpacing: -0.2)),
-                ),
-                ...actions,
-                const SizedBox(width: 4),
-                Tooltip(
-                  message: 'Close (Esc)',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => Navigator.of(context).maybePop(),
-                    child: SizedBox(width: 30, height: 30, child: Icon(Icons.close_rounded, size: 18, color: p.textSecondary)),
+    return Material(
+      color: p.surface,
+      borderRadius: sheetRadius,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(pad.left, 18, pad.right, pad.bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(title ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: desktopSerif.copyWith(fontSize: 21, color: p.textPrimary, letterSpacing: -0.2)),
                   ),
-                ),
-              ],
+                  ...actions,
+                  const SizedBox(width: 4),
+                  Tooltip(
+                    message: 'Close (Esc)',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => Navigator.of(context).maybePop(),
+                      child: SizedBox(width: 30, height: 30, child: Icon(Icons.close_rounded, size: 18, color: p.textSecondary)),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Flexible(child: child),
-        ],
+            Flexible(child: child),
+          ],
+        ),
       ),
     );
   }

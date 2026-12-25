@@ -237,8 +237,9 @@ class _AddEditTaskSheetState extends State<AddEditTaskSheet> {
       initialChildSize: isDesktopPlatform ? 1 : 0.9,
       maxChildSize: isDesktopPlatform ? 1 : 0.95,
       minChildSize: 0.5,
-      builder: (context, scroll) => Container(
-        decoration: BoxDecoration(color: p.surface, borderRadius: sheetRadius),
+      builder: (context, scroll) => Material(
+        color: p.surface,
+        borderRadius: sheetRadius,
         child: Column(
           children: [
             Padding(

@@ -92,7 +92,7 @@ void main() {
       for (final dark in [false, true]) {
         testWidgets('renders at ${size.width.toInt()}x${size.height.toInt()} (${dark ? 'dark' : 'light'})', (tester) async {
           await pumpShell(tester, size: size, dark: dark);
-          expect(find.text('UOM Personal'), findsOneWidget);
+          expect(find.text('UOMPer'), findsOneWidget);
           expect(find.text('page body'), findsOneWidget);
 
           // Collapse: animates to the icon rail without overflow.

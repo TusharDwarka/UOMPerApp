@@ -357,7 +357,7 @@ class _SidebarHeaderState extends State<_SidebarHeader> {
             Expanded(
               child: _Fade(
                 visible: !widget.collapsed,
-                child: Text('UOM Personal',
+                child: Text('UOMPer',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: p.textPrimary, letterSpacing: -0.2)),
